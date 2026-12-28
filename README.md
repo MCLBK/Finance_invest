@@ -26,11 +26,26 @@ Tests: `python -m pytest` and `ruff check app tests` in `backend`, `npm run type
 
 `docker compose up --build` starts PostgreSQL, the API, a worker and the web app. Read the comments at the top of `docker-compose.yml` first.
 
-## Deploy on Render
+## Deploy for free
 
-`render.yaml` describes the site, a private API with a disk for documents, and PostgreSQL. All three use paid plans.
+`render.yaml` runs the site and the API in one free [Render](https://render.com/docs/free) service. The database is a free [Neon](https://neon.com/pricing) project, because Render's own free database expires after 30 days.
 
-1. In Render, choose New, Blueprint, and connect this repository.
+1. In Neon, create a project in the Frankfurt region and copy its connection string (`postgresql://…`).
+2. In Render, choose New, Blueprint, and connect this repository.
+3. Paste the connection string in `DATABASE_URL`, enter a contact address in `SEC_USER_AGENT`, and apply.
+
+Limits, as published in December 2026:
+
+- The service sleeps after 15 minutes without visits. The next visit takes a minute or more.
+- Uploaded documents are kept in the database, which is limited to 1 GB in total.
+- Neon's free database has a monthly compute allowance, and Render says not to use free services for production.
+- With a custom domain, set `ALLOWED_ORIGINS` to its full `https://` address.
+
+## Deploy on paid plans
+
+`deploy/render-paid.yaml` describes the site, a private API with a disk for documents, and PostgreSQL. All three use paid plans.
+
+1. In Render, choose New, Blueprint, connect this repository and set Blueprint Path to `deploy/render-paid.yaml`.
 2. Enter `SEC_USER_AGENT` (a contact address) and, if you have one, `ANTHROPIC_API_KEY`.
 3. Apply, then open the `cadran-web` address. The first data download takes a few minutes.
 

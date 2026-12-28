@@ -13,10 +13,10 @@ from pathlib import Path
 from openpyxl import load_workbook
 from pypdf import PdfReader
 from sqlalchemy import delete, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from ..config import get_settings
-from ..models import Document, DocumentChunk, LedgerEntry
+from ..models import Document, DocumentChunk, DocumentFile, LedgerEntry
 from .corporate import CATEGORIES
 
 MAX_ROWS = 50_000
@@ -70,6 +70,10 @@ def validate(filename: str, data: bytes) -> str:
     raise UploadError("Upload a CSV, an Excel workbook (.xlsx) or a PDF. The content must match the extension.")
 
 
+def _in_database() -> bool:
+    return get_settings().document_storage == "database"
+
+
 def _path(doc: Document) -> Path:
     # Built from generated identifiers only; the user's filename never reaches the disk.
     return get_settings().upload_dir / doc.org_id / f"{doc.id}.{doc.kind}"
@@ -83,17 +87,23 @@ def store(db: Session, org_id: str, user_id: str, filename: str, data: bytes, is
     clean = re.sub(r"[\x00-\x1f<>:\"/\\|?*]", "_", Path(filename).name)[:255]
     doc = Document(id=uuid.uuid4().hex, org_id=org_id, uploaded_by=user_id, filename=clean, kind=kind,
                    size=len(data), sha256=digest, status="uploaded", is_sample=is_sample)
-    path = _path(doc)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
     db.add(doc)
     db.flush()
+    if _in_database():
+        db.add(DocumentFile(document_id=doc.id, data=data))
+        db.flush()
+    else:
+        path = _path(doc)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
     if kind == "pdf":
         index_pdf(db, doc, data)
     return doc
 
 
 def read(doc: Document) -> bytes:
+    if _in_database():
+        return object_session(doc).scalars(select(DocumentFile.data).where(DocumentFile.document_id == doc.id)).one()
     return _path(doc).read_bytes()
 
 
@@ -101,6 +111,7 @@ def remove(db: Session, doc: Document) -> None:
     path = _path(doc)
     db.execute(delete(LedgerEntry).where(LedgerEntry.document_id == doc.id))
     db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == doc.id))
+    db.execute(delete(DocumentFile).where(DocumentFile.document_id == doc.id))
     db.delete(doc)
     db.commit()
     path.unlink(missing_ok=True)

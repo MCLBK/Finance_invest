@@ -1,6 +1,7 @@
 """Environment-based configuration. No secret has a usable default."""
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -14,6 +15,8 @@ class Settings(BaseSettings):
     product_name: str = "Cadran"
     environment: str = "development"
     database_url: str = f"sqlite:///{(BACKEND_DIR / 'var' / 'cadran.db').as_posix()}"
+    # "database" suits hosts without a lasting disk.
+    document_storage: Literal["disk", "database"] = "disk"
     upload_dir: Path = BACKEND_DIR / "var" / "uploads"
     allowed_origins: str = "http://localhost:3000"
     # The site's own address, added to the origins above. Hosts that assign it can pass it in.

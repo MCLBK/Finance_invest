@@ -1,59 +1,28 @@
-# Render Blueprint: the site, a private API with a disk for documents, and PostgreSQL.
-# See "Deploy on Render" in README.md. Every plan below is a paid one.
+# Free deployment: the site and the API share one free Render service, with a free Neon database.
+# See "Deploy for free" in README.md. deploy/render-paid.yaml is the version for real customers.
 services:
   - type: web
-    name: cadran-web
+    name: cadran
     runtime: docker
-    rootDir: frontend
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
     region: frankfurt
-    plan: 0.5c-512mb
-    healthCheckPath: /login
+    plan: free
+    # Answered by the API through the site, so it covers both.
+    healthCheckPath: /api/health
     envVars:
-      - key: HOSTNAME
-        value: 0.0.0.0
-      # Compiled into the site's proxy rules when the image is built.
-      - key: API_HOST
-        fromService: { type: pserv, name: cadran-api, property: host }
-
-  # Private: reachable only from the site, never from the internet.
-  - type: pserv
-    name: cadran-api
-    runtime: docker
-    rootDir: backend
-    region: frankfurt
-    plan: 0.5c-512mb
-    # The disk and the in-memory rate limits both need a single instance.
-    disk:
-      name: documents
-      mountPath: /app/var/uploads
-      sizeGB: 1
-    envVars:
-      - key: PORT
-        value: "8000"
       - key: ENVIRONMENT
         value: production
-      - key: WORKER_IN_PROCESS
-        value: "true"
+      # Free services have no lasting disk.
+      - key: DOCUMENT_STORAGE
+        value: database
       - key: DEMO_MODE
         value: "false"
-      - key: DATABASE_URL
-        fromDatabase: { name: cadran-db, property: connectionString }
-      - key: PUBLIC_URL
-        fromService: { type: web, name: cadran-web, envVarKey: RENDER_EXTERNAL_URL }
       # Set by the network in front of Render, which overwrites any value sent by the visitor.
       - key: CLIENT_IP_HEADER
         value: cf-connecting-ip
       # Asked for when the Blueprint is created.
+      - key: DATABASE_URL
+        sync: false
       - key: SEC_USER_AGENT
         sync: false
-      - key: ANTHROPIC_API_KEY
-        sync: false
-
-databases:
-  - name: cadran-db
-    region: frankfurt
-    plan: 0.1c-256mb
-    diskSizeGB: 1
-    postgresMajorVersion: "17"
-    # No access from the internet.
-    ipAllowList: []

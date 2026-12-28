@@ -6,7 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings, get_settings
+from app.db import SessionLocal
 from app.main import app
+from app.models import DocumentFile
 from app.security import limiter
 from app.services.documents import UploadError, validate
 
@@ -115,6 +117,19 @@ def test_uploaded_filename_cannot_choose_its_path(ada, org):
     assert r.status_code == 201
     files = [p for p in get_settings().upload_dir.rglob("*") if p.is_file()]
     assert any(p.name == f"{r.json()['id']}.csv" and p.parent.name == org for p in files)
+
+
+def test_documents_can_live_in_the_database(ada, org, make_user, monkeypatch):
+    monkeypatch.setattr(get_settings(), "document_storage", "database")
+    url = f"/api/workspaces/{org}/documents"
+    doc = ada.post(url, files={"file": ("ledger.csv", CSV)}).json()["id"]
+    assert not list(get_settings().upload_dir.rglob(f"{doc}*"))
+    assert ada.get(f"{url}/{doc}/download").content == CSV
+    assert ada.get(f"{url}/{doc}/preview").status_code == 200
+    assert make_user("eve@example.com", "Eve").get(f"{url}/{doc}/download").status_code == 404
+    assert ada.delete(f"{url}/{doc}").status_code < 300
+    with SessionLocal() as db:
+        assert db.get(DocumentFile, doc) is None
 
 
 def test_visitors_behind_the_proxy_have_separate_limits(monkeypatch):
