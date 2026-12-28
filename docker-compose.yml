@@ -1,0 +1,43 @@
+# Requires a .env file next to this one with POSTGRES_PASSWORD (letters and digits) and PUBLIC_URL.
+# Put an HTTPS proxy in front of `web`: session cookies are marked Secure in production.
+x-backend: &backend
+  build: ./backend
+  environment:
+    ENVIRONMENT: production
+    DATABASE_URL: postgresql+psycopg://cadran:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/cadran
+    ALLOWED_ORIGINS: ${PUBLIC_URL:?set PUBLIC_URL, for example https://cadran.example.com}
+    WORKER_IN_PROCESS: "false"
+    DEMO_MODE: ${DEMO_MODE:-false}
+    SEC_USER_AGENT: ${SEC_USER_AGENT:-cadran-research-client/0.1}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    TWELVE_DATA_API_KEY: ${TWELVE_DATA_API_KEY:-}
+    ALPHA_VANTAGE_API_KEY: ${ALPHA_VANTAGE_API_KEY:-}
+    FRED_API_KEY: ${FRED_API_KEY:-}
+  volumes: [uploads:/app/var/uploads]
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: cadran, POSTGRES_DB: cadran, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}" }
+    volumes: [data:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U cadran"], interval: 5s, retries: 20 }
+    restart: unless-stopped
+  api:
+    <<: *backend
+    depends_on: { db: { condition: service_healthy } }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('localhost', 8000), 3)"]
+      interval: 10s
+      retries: 20
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.worker"]
+    depends_on: { api: { condition: service_healthy } }
+  web:
+    build: { context: ./frontend, args: { API_URL: "http://api:8000" } }
+    ports: ["3000:3000"]
+    depends_on: { api: { condition: service_healthy } }
+    restart: unless-stopped
+
+volumes: { data: {}, uploads: {} }

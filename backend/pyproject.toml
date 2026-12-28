@@ -1,0 +1,15 @@
+[tool.pytest.ini_options]
+pythonpath = [".", "tests"]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 185
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "S"]
+ignore = ["E741", "B008", "B023", "B905", "S311"]  # l for ledger, FastAPI defaults, simulated prices
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "E402"]
