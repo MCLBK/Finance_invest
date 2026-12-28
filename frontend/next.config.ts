@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
-const api = process.env.API_URL ?? "http://127.0.0.1:8000";
+const { API_HOST, API_URL } = process.env;
+const api = API_HOST ? `http://${API_HOST}:8000` : (API_URL ?? "http://127.0.0.1:8000");
 
 const config: NextConfig = {
   output: "standalone",

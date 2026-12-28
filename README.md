@@ -22,9 +22,22 @@ npm run dev        # or: npm run build && npm start
 
 Open http://localhost:3000 and create an account. The first start downloads filings, indicators, rates and announcements, which takes a few minutes. Settings, Data sources shows progress.
 
-Tests: `python -m pytest` and `ruff check app tests` in `backend`, `npm run typecheck` in `frontend`.
+Tests: `python -m pytest` and `ruff check app tests` in `backend`, `npm run typecheck` in `frontend`. Tests use SQLite; set `TEST_DATABASE_URL` to an empty, disposable PostgreSQL database to run them there. It is dropped and recreated.
 
 `docker compose up --build` starts PostgreSQL, the API, a worker and the web app. Read the comments at the top of `docker-compose.yml` first.
+
+## Deploy on Render
+
+`render.yaml` describes the site, a private API with a disk for documents, and PostgreSQL. All three use paid plans.
+
+1. In Render, choose New, Blueprint, and connect this repository.
+2. Enter `SEC_USER_AGENT` (a contact address) and, if you have one, `ANTHROPIC_API_KEY`.
+3. Apply, then open the `cadran-web` address. The first data download takes a few minutes.
+
+- **Custom domain:** add it to `cadran-web`, then set `ALLOWED_ORIGINS` to its full `https://` address on `cadran-api`. Without this, signed-in users on that domain get "Request origin is not allowed".
+- **More keys:** add price and FRED keys on `cadran-api`, in Environment.
+- **Site cannot reach the API:** its address is compiled in, so redeploy `cadran-web` after the API exists.
+- **One API instance only:** the disk and the rate limits depend on it. Updates cause a few seconds of downtime.
 
 ## Optional connections
 

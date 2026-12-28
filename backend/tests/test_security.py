@@ -3,17 +3,17 @@ import io
 import zipfile
 
 import pytest
+from fastapi.testclient import TestClient
 
-from app.config import get_settings
+from app.config import Settings, get_settings
+from app.main import app
+from app.security import limiter
 from app.services.documents import UploadError, validate
 
 CSV = b"Period,Category,Account,Amount\n2026-01,Revenue,Sales,100\n"
 
 
 def test_every_data_route_requires_a_session():
-    from fastapi.testclient import TestClient
-
-    from app.main import app
     anonymous = TestClient(app)
     public = {"/api/health", "/api/auth/login", "/api/auth/register"}
     checked = 0
@@ -37,9 +37,6 @@ def test_login_rejects_bad_password_and_limits_attempts(ada):
 
 
 def test_logout_and_password_change_end_sessions(ada):
-    from fastapi.testclient import TestClient
-
-    from app.main import app
     other = TestClient(app)
     other.post("/api/auth/login", json={"email": "ada@example.com", "password": "correct horse battery"})
     assert other.get("/api/auth/me").status_code == 200
@@ -118,3 +115,24 @@ def test_uploaded_filename_cannot_choose_its_path(ada, org):
     assert r.status_code == 201
     files = [p for p in get_settings().upload_dir.rglob("*") if p.is_file()]
     assert any(p.name == f"{r.json()['id']}.csv" and p.parent.name == org for p in files)
+
+
+def test_visitors_behind_the_proxy_have_separate_limits(monkeypatch):
+    client = TestClient(app)
+
+    def attempt(address):
+        return client.post("/api/auth/login", json={"email": f"{address}@example.com", "password": "wrong password"},
+                           headers={"X-Visitor": address}).status_code
+
+    assert attempt("a") == 401
+    monkeypatch.setattr(get_settings(), "client_ip_header", "x-visitor")
+    for _ in range(30):
+        limiter.check("login:b", 30, 900)
+    assert attempt("b") == 429
+    assert attempt("c") == 401
+
+
+def test_hosting_settings():
+    s = Settings(_env_file=None, database_url="postgresql://u:p@db/x", public_url="https://app.example.com/")
+    assert s.database_url == "postgresql+psycopg://u:p@db/x"
+    assert "https://app.example.com" in s.origins

@@ -5,19 +5,25 @@ from datetime import date, timedelta
 from pathlib import Path
 
 _tmp = Path(tempfile.mkdtemp(prefix="cadran-tests-"))
-os.environ.update(DATABASE_URL=f"sqlite:///{(_tmp / 'test.db').as_posix()}", UPLOAD_DIR=str(_tmp / "uploads"), WORKER_IN_PROCESS="false",
+# Point TEST_DATABASE_URL at an empty, disposable PostgreSQL database to run the suite there.
+_pg = os.environ.get("TEST_DATABASE_URL")
+os.environ.update(DATABASE_URL=_pg or f"sqlite:///{(_tmp / 'test.db').as_posix()}", UPLOAD_DIR=str(_tmp / "uploads"), WORKER_IN_PROCESS="false",
                   ANTHROPIC_API_KEY="", TWELVE_DATA_API_KEY="", ALPHA_VANTAGE_API_KEY="", FRED_API_KEY="", ENVIRONMENT="test")
 
 import pytest  # noqa: E402
+from alembic import command  # noqa: E402
+from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import create_engine  # noqa: E402
 
-from app.db import Base, SessionLocal, engine  # noqa: E402
+from app.db import SessionLocal, engine  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Company, FinancialFact, NewsItem, Observation, utcnow  # noqa: E402
 from app.security import limiter  # noqa: E402
 from app.services import ingest  # noqa: E402
 from app.services.fundamentals import compute_snapshot  # noqa: E402
 
+SEED = "cadran_seed"
 PASSWORD = "correct horse battery"
 
 
@@ -36,10 +42,19 @@ def add_company(db, ticker, name, sector, revenue, net_income, growth=0.1):
     return c
 
 
+def _copy_database(source: str, target: str) -> None:
+    engine.dispose()
+    admin = create_engine(engine.url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.exec_driver_sql(f'DROP DATABASE IF EXISTS "{target}" WITH (FORCE)')
+        conn.exec_driver_sql(f'CREATE DATABASE "{target}" TEMPLATE "{source}"')
+    admin.dispose()
+
+
 @pytest.fixture(scope="session")
 def seeded():
     """Builds the reference data once; each test starts from a copy of this file."""
-    Base.metadata.create_all(engine)
+    command.upgrade(Config(Path(__file__).parents[1] / "alembic.ini"), "head")
     ingest.seed_directory()
     ingest.seed_demo()
     with SessionLocal() as db:
@@ -57,6 +72,9 @@ def seeded():
             db.add(Observation(indicator="USDXOF", area="FX", period=day, value=655.957 / (1.10 - i * 0.001), unit="XOF per USD", frequency="daily", source="ECB", source_url="https://ecb"))
         db.add(NewsItem(url="https://bceao.int/1", title="Décision de politique monétaire", source="BCEAO", region="UEMOA", topics=["rates"], published_at=utcnow()))
         db.commit()
+    if _pg:
+        _copy_database(engine.url.database, SEED)
+        return None
     with engine.connect() as conn:
         conn.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")
     engine.dispose()
@@ -66,6 +84,10 @@ def seeded():
 @pytest.fixture(autouse=True)
 def database(seeded):
     limiter.reset()
+    if _pg:
+        _copy_database(SEED, engine.url.database)
+        yield
+        return
     engine.dispose()
     for suffix in ("-wal", "-shm"):
         (_tmp / f"test.db{suffix}").unlink(missing_ok=True)

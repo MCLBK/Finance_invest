@@ -8,6 +8,8 @@ from argon2 import PasswordHasher
 from argon2.exceptions import Argon2Error, InvalidHashError
 from fastapi import HTTPException, Request
 
+from .config import get_settings
+
 _hasher = PasswordHasher()
 # Verified against when the account does not exist, so timing does not reveal it.
 _DUMMY_HASH = _hasher.hash(secrets.token_hex(16))
@@ -63,4 +65,6 @@ limiter = RateLimiter()
 
 
 def client_ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+    header = get_settings().client_ip_header
+    forwarded = request.headers.get(header, "").split(",")[0].strip() if header else ""
+    return forwarded or (request.client.host if request.client else "unknown")
