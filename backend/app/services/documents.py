@@ -16,7 +16,8 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, object_session
 
 from ..config import get_settings
-from ..models import Document, DocumentChunk, DocumentFile, LedgerEntry
+from ..i18n import tr
+from ..models import AnnualFigure, Document, DocumentChunk, DocumentFile, LedgerEntry
 from .corporate import CATEGORIES
 
 MAX_ROWS = 50_000
@@ -32,11 +33,12 @@ _HEADERS = {
 }
 _CATEGORY_WORDS = {
     "revenue": ("revenue", "sales", "income", "turnover", "produits", "chiffre d'affaires", "ventes", "ca"),
-    "cost_of_sales": ("cost of sales", "cogs", "cost_of_sales", "cost of goods sold", "coût des ventes", "achats", "direct costs"),
-    "operating_expense": ("operating expense", "operating expenses", "operating_expense", "opex", "expense", "expenses", "charges", "charges d'exploitation", "dépenses"),
+    "cost_of_sales": ("cost of sales", "cogs", "cost_of_sales", "cost of goods sold", "coût des ventes", "achats", "direct costs", "coûts directs", "coûts des ventes", "coût d'achat"),
+    "operating_expense": ("charges opérationnelles", "operating expense", "operating expenses", "operating_expense", "opex", "expense", "expenses", "charges",
+            "charges d'exploitation", "dépenses"),
     "financial_cost": ("financial cost", "financial costs", "financial_cost", "interest", "charges financières", "intérêts"),
-    "tax": ("tax", "taxes", "impôts", "impots", "impôt"),
-    "cash_balance": ("cash balance", "cash_balance", "cash", "closing cash", "trésorerie", "tresorerie", "solde"),
+    "tax": ("tax", "taxes", "impôts et taxes", "impôt sur les bénéfices", "impôts", "impots", "impôt"),
+    "cash_balance": ("cash balance", "cash_balance", "cash", "closing cash", "trésorerie", "tresorerie", "solde", "solde de trésorerie"),
 }
 _CATEGORY = {w: k for k, words in _CATEGORY_WORDS.items() for w in words}
 
@@ -49,9 +51,9 @@ def validate(filename: str, data: bytes) -> str:
     """Returns the kind of file, based on content as well as extension."""
     limit = get_settings().max_upload_mb
     if not data:
-        raise UploadError("The file is empty.")
+        raise UploadError(tr("The file is empty."))
     if len(data) > limit * 1024 * 1024:
-        raise UploadError(f"Files are limited to {limit} MB.")
+        raise UploadError(tr("Files are limited to {0} MB.", limit))
     ext = Path(filename).suffix.lower()
     if ext == ".pdf" and data[:1024].lstrip().startswith(b"%PDF-"):
         return "pdf"
@@ -59,15 +61,15 @@ def validate(filename: str, data: bytes) -> str:
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as z:
                 if sum(i.file_size for i in z.infolist()) > 200 * 1024 * 1024:
-                    raise UploadError("The workbook is too large once decompressed.")
+                    raise UploadError(tr("The workbook is too large once decompressed."))
                 if "xl/workbook.xml" not in z.namelist():
-                    raise UploadError("This is not a valid Excel workbook.")
+                    raise UploadError(tr("This is not a valid Excel workbook."))
         except zipfile.BadZipFile as exc:
-            raise UploadError("The workbook is damaged.") from exc
+            raise UploadError(tr("The workbook is damaged.")) from exc
         return "xlsx"
     if ext == ".csv" and b"\x00" not in data[:4096]:
         return "csv"
-    raise UploadError("Upload a CSV, an Excel workbook (.xlsx) or a PDF. The content must match the extension.")
+    raise UploadError(tr("Upload a CSV, an Excel workbook (.xlsx) or a PDF. The content must match the extension."))
 
 
 def _in_database() -> bool:
@@ -83,7 +85,7 @@ def store(db: Session, org_id: str, user_id: str, filename: str, data: bytes, is
     kind = validate(filename, data)
     digest = hashlib.sha256(data).hexdigest()
     if db.scalar(select(Document.id).where(Document.org_id == org_id, Document.sha256 == digest)):
-        raise UploadError("This exact file has already been uploaded to the workspace.")
+        raise UploadError(tr("This exact file has already been uploaded to the workspace."))
     clean = re.sub(r"[\x00-\x1f<>:\"/\\|?*]", "_", Path(filename).name)[:255]
     doc = Document(id=uuid.uuid4().hex, org_id=org_id, uploaded_by=user_id, filename=clean, kind=kind,
                    size=len(data), sha256=digest, status="uploaded", is_sample=is_sample)
@@ -110,6 +112,7 @@ def read(doc: Document) -> bytes:
 def remove(db: Session, doc: Document) -> None:
     path = _path(doc)
     db.execute(delete(LedgerEntry).where(LedgerEntry.document_id == doc.id))
+    db.execute(delete(AnnualFigure).where(AnnualFigure.document_id == doc.id))
     db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == doc.id))
     db.execute(delete(DocumentFile).where(DocumentFile.document_id == doc.id))
     db.delete(doc)
@@ -138,13 +141,13 @@ def table(doc: Document) -> tuple[list[str], list[list]]:
             rows = [list(r) for r in wb.worksheets[0].iter_rows(max_row=MAX_ROWS + 2, values_only=True)]
             wb.close()
         except Exception as exc:
-            raise UploadError("The workbook could not be read.") from exc
+            raise UploadError(tr("The workbook could not be read.")) from exc
     rows = [r for r in rows if any(c not in (None, "") for c in r)]
     if len(rows) < 2:
-        raise UploadError("The file needs a header row and at least one data row.")
+        raise UploadError(tr("The file needs a header row and at least one data row."))
     if len(rows) > MAX_ROWS + 1:
-        raise UploadError(f"Imports are limited to {MAX_ROWS:,} rows.")
-    headers = [str(c).strip() if c not in (None, "") else f"Column {i + 1}" for i, c in enumerate(rows[0])]
+        raise UploadError(tr("Imports are limited to {0:,} rows.", MAX_ROWS))
+    headers = [str(c).strip() if c not in (None, "") else tr("Column {0}", i + 1) for i, c in enumerate(rows[0])]
     return headers, rows[1:]
 
 
@@ -170,7 +173,7 @@ def parse_period(value) -> date:
             return datetime.strptime(text, fmt).date().replace(day=1)
         except ValueError:
             pass
-    raise ValueError(f"unreadable period '{text[:30]}'")
+    raise ValueError(tr("unreadable period '{0}'", text[:30]))
 
 
 def parse_amount(value) -> float:
@@ -187,9 +190,9 @@ def parse_amount(value) -> float:
         try:
             number = float(text) * (-1 if negative else 1)
         except ValueError:
-            raise ValueError(f"unreadable amount '{str(value)[:30]}'") from None
+            raise ValueError(tr("unreadable amount '{0}'", str(value)[:30])) from None
     if not math.isfinite(number):
-        raise ValueError("amount is not a number")
+        raise ValueError(tr("amount is not a number"))
     return number
 
 
@@ -199,9 +202,9 @@ def import_table(db: Session, doc: Document, mapping: dict[str, int | None]) -> 
     for field, required in FIELDS.items():
         col = mapping.get(field)
         if required and col is None:
-            raise UploadError(f"Choose the column that contains the {field}.")
+            raise UploadError(tr("Choose the column that contains the {0}.", tr(field)))
         if col is not None and not 0 <= col < len(headers):
-            raise UploadError(f"The column chosen for {field} does not exist.")
+            raise UploadError(tr("The column chosen for {0} does not exist.", tr(field)))
 
     def cell(row, field):
         col = mapping.get(field)
@@ -213,10 +216,10 @@ def import_table(db: Session, doc: Document, mapping: dict[str, int | None]) -> 
             raw = str(cell(row, "category") or "").strip()
             category = _CATEGORY.get(raw.lower())
             if not category:
-                raise ValueError(f"unknown category '{raw[:30]}'")
+                raise ValueError(tr("unknown category '{0}'", raw[:30]))
             account = str(cell(row, "account") or "").strip()
             if not account:
-                raise ValueError("account is empty")
+                raise ValueError(tr("account is empty"))
             scenario = str(cell(row, "scenario") or "actual").strip().lower()
             entries.append(LedgerEntry(
                 org_id=doc.org_id, document_id=doc.id, period=parse_period(cell(row, "period")), category=category,
@@ -224,11 +227,10 @@ def import_table(db: Session, doc: Document, mapping: dict[str, int | None]) -> 
                 scenario="budget" if scenario.startswith(("budget", "plan", "forecast", "prév", "prev")) else "actual",
                 amount=parse_amount(cell(row, "amount"))))
         except ValueError as exc:
-            errors.append(f"Row {n}: {exc}")
+            errors.append(tr("Row {0}: {1}", n, exc))
     if errors:
-        more = f" and {len(errors) - 5} more" if len(errors) > 5 else ""
-        raise UploadError(f"Nothing was imported. {'; '.join(errors[:5])}{more}. "
-                          f"Accepted categories: {', '.join(v.lower() for v in CATEGORIES.values())}.")
+        more = tr(" and {0} more", len(errors) - 5) if len(errors) > 5 else ""
+        raise UploadError(tr("Nothing was imported. {0}{1}. Accepted categories: {2}.", "; ".join(errors[:5]), more, ", ".join((v.lower() for v in CATEGORIES.values()))))
     # Files that list costs as negatives are normalised to positive cost amounts.
     costs = [e for e in entries if e.category not in ("revenue", "cash_balance")]
     if costs and sum(e.amount for e in costs) < 0:
@@ -241,8 +243,8 @@ def import_table(db: Session, doc: Document, mapping: dict[str, int | None]) -> 
         LedgerEntry.org_id == doc.org_id, LedgerEntry.document_id != doc.id))}
     clash = next((e for e in entries if key(e) in existing), None)
     if clash:
-        raise UploadError(f"Nothing was imported. {clash.account} for {clash.period:%b %Y} already exists from another "
-                          "file and would be counted twice. Delete the earlier file first.")
+        raise UploadError(tr("Nothing was imported. {0} for {1:%b %Y} already exists from another file and would be counted twice. "
+                             "Delete the earlier file first.", clash.account, clash.period))
     db.execute(delete(LedgerEntry).where(LedgerEntry.document_id == doc.id))
     db.add_all(entries)
     periods = [e.period for e in entries]
@@ -273,16 +275,16 @@ def index_pdf(db: Session, doc: Document, data: bytes) -> None:
     try:
         reader = PdfReader(io.BytesIO(data))
         if reader.is_encrypted:
-            raise UploadError("The PDF is password-protected. Upload an unlocked copy.")
+            raise UploadError(tr("The PDF is password-protected. Upload an unlocked copy."))
         if len(reader.pages) > MAX_PAGES:
-            raise UploadError(f"PDFs are limited to {MAX_PAGES} pages.")
+            raise UploadError(tr("PDFs are limited to {0} pages.", MAX_PAGES))
         pages = [p.extract_text() or "" for p in reader.pages]
     except UploadError:
         _path(doc).unlink(missing_ok=True)
         raise
     except Exception as exc:
         _path(doc).unlink(missing_ok=True)
-        raise UploadError("The PDF could not be read.") from exc
+        raise UploadError(tr("The PDF could not be read.")) from exc
     n = 0
     for i, text in enumerate(pages, start=1):
         for chunk in _chunks(text.replace("\x00", "")):

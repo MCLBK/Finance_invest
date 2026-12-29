@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { ApiError, useApi } from "@/lib/api";
 import type { Me, Workspace } from "@/lib/types";
 import { ErrorNote, ToastProvider } from "./ui";
+import { tr } from "@/lib/i18n";
 
 export const PRODUCT = "Cadran";
 
@@ -13,6 +14,10 @@ export function Providers({ children }: { children: ReactNode }) {
   const [client] = useState(() => new QueryClient({
     defaultOptions: { queries: { staleTime: 60_000, refetchOnWindowFocus: false, retry: (n, e) => n < 1 && (e as ApiError).status >= 500 } },
   }));
+  // The language is only known in the browser, so nothing is drawn on the server.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  if (!ready) return null;
   return <QueryClientProvider client={client}><ToastProvider>{children}</ToastProvider></QueryClientProvider>;
 }
 
@@ -71,7 +76,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   if (!value) {
     return (
       <main className="grid min-h-dvh place-items-center p-6">
-        {me.error && me.error.status !== 401 ? <ErrorNote error={me.error} retry={() => me.refetch()} /> : <p role="status" className="text-muted">Opening {PRODUCT}…</p>}
+        {me.error && me.error.status !== 401 ? <ErrorNote error={me.error} retry={() => me.refetch()} /> : <p role="status" className="text-muted">{tr("Opening {0}…", PRODUCT)}</p>}
       </main>
     );
   }

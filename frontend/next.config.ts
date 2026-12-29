@@ -7,6 +7,8 @@ const config: NextConfig = {
   output: "standalone",
   turbopack: { root: import.meta.dirname },
   poweredByHeader: false,
+  // Reading a long annual report can take more than the default 30 seconds on a small server.
+  experimental: { proxyTimeout: 120_000 },
   // The browser only talks to this origin, so the session cookie stays first-party.
   rewrites: async () => [{ source: "/api/:path*", destination: `${api}/api/:path*` }],
   headers: async () => [

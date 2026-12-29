@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 import anthropic
 
 from ..config import get_settings
+from ..i18n import tr
 
 log = logging.getLogger(__name__)
 MAX_TURNS = 10
@@ -44,14 +45,14 @@ class ClaudeProvider:
             ) as stream:
                 return stream.get_final_message()
         except anthropic.AuthenticationError as exc:
-            raise LLMError("The AI key was rejected.") from exc
+            raise LLMError(tr("The AI key was rejected.")) from exc
         except anthropic.RateLimitError as exc:
-            raise LLMError("The AI service is at its rate limit. Try again shortly.") from exc
+            raise LLMError(tr("The AI service is at its rate limit. Try again shortly.")) from exc
         except anthropic.APIStatusError as exc:
             log.error("AI request failed with status %s", exc.status_code)
-            raise LLMError(f"The AI service returned an error ({exc.status_code}).") from exc
+            raise LLMError(tr("The AI service returned an error ({0}).", exc.status_code)) from exc
         except anthropic.APIConnectionError as exc:
-            raise LLMError("The AI service could not be reached.") from exc
+            raise LLMError(tr("The AI service could not be reached.")) from exc
 
     def _loop(self, messages: list[dict], run: Callable[[str, dict], str] | None = None, **kw):
         """Continues paused turns and tool calls until the model finishes. History is append-only."""
@@ -64,8 +65,8 @@ class ClaudeProvider:
             if r.stop_reason == "end_turn":
                 return responses
             if r.stop_reason not in ("pause_turn", "tool_use"):
-                raise LLMError("The AI declined this request." if r.stop_reason == "refusal"
-                               else f"The AI answer was interrupted ({r.stop_reason}).")
+                raise LLMError(tr("The AI declined this request.") if r.stop_reason == "refusal"
+                               else tr("The AI answer was interrupted ({0}).", r.stop_reason))
             messages.append({"role": "assistant", "content": r.content})
             if r.stop_reason == "tool_use":
                 results = []
@@ -77,7 +78,7 @@ class ClaudeProvider:
                     except (ValueError, TypeError, KeyError) as exc:
                         results.append({"type": "tool_result", "tool_use_id": b.id, "content": str(exc), "is_error": True})
                 messages.append({"role": "user", "content": results})
-        raise LLMError("The AI needed too many steps for this request.")
+        raise LLMError(tr("The AI needed too many steps for this request."))
 
     def research(self, system, prompt):
         responses = self._loop(
@@ -109,11 +110,11 @@ class ClaudeProvider:
         r = self._send(system=system, max_tokens=32000, messages=[{"role": "user", "content": prompt}],
                        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}})
         if r.stop_reason != "end_turn":
-            raise LLMError(f"The AI did not return a complete result ({r.stop_reason}).")
+            raise LLMError(tr("The AI did not return a complete result ({0}).", r.stop_reason))
         try:
             return json.loads("".join(b.text for b in r.content if b.type == "text"))
         except json.JSONDecodeError as exc:
-            raise LLMError("The AI returned an unreadable result.") from exc
+            raise LLMError(tr("The AI returned an unreadable result.")) from exc
 
     def converse(self, system, messages, tools, run):
         responses = self._loop(list(messages), run, system=system, max_tokens=16000,

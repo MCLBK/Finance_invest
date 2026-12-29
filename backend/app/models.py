@@ -361,6 +361,29 @@ class LedgerEntry(Base):
     __table_args__ = (Index("ix_ledger", "org_id", "scenario", "period"),)
 
 
+class AnnualFigure(Base):
+    """One line of one year's accounts, confirmed by a member of the workspace.
+
+    `company_id` is empty for the organization's own accounts, or names the listed company
+    whose published report was read. Never shown outside the workspace.
+    """
+
+    __tablename__ = "annual_figures"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"))
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="CASCADE"))
+    document_id: Mapped[str] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
+    period_end: Mapped[date] = mapped_column(Date)
+    metric: Mapped[str] = mapped_column(String(40))
+    value: Mapped[float] = mapped_column(Float)
+    currency: Mapped[str] = mapped_column(String(3))
+    reference: Mapped[str] = mapped_column(String(120), default="")  # page or sheet it was read from
+    corrected: Mapped[bool] = mapped_column(Boolean, default=False)  # typed or changed by the person
+    confirmed_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    confirmed_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    __table_args__ = (Index("ix_annual_figures", "org_id", "company_id", "period_end"),)
+
+
 class AuditLog(Base):
     __tablename__ = "audit_logs"
     id: Mapped[int] = mapped_column(primary_key=True)

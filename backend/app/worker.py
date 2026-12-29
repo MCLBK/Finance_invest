@@ -13,6 +13,7 @@ from sqlalchemy import select, update
 
 from .config import get_settings
 from .db import SessionLocal
+from .i18n import using
 from .models import Report, utcnow
 from .services import alerts, ingest, research
 
@@ -38,8 +39,9 @@ def run_report(rid: str) -> None:
     values: dict = {}
     try:
         with SessionLocal() as db:
-            question = db.get(Report, rid).request["question"]
-            content, engine = research.build(db, question, step)
+            job = db.get(Report, rid).request
+            with using(job.get("language")):
+                content, engine = research.build(db, job["question"], step)
         values = {"status": "ready", "content": content, "engine": engine, "progress": ""}
     except research.ResearchError as exc:
         values = {"status": "failed", "progress": str(exc)}
@@ -51,7 +53,7 @@ def run_report(rid: str) -> None:
         r = db.get(Report, rid)
         if r:
             ok = values["status"] == "ready"
-            alerts.notify(db, r.user_id, f"report:{rid}", f"{'Report ready' if ok else 'Report failed'}: {r.title}",
+            alerts.notify(db, r.user_id, f"report:{rid}", ("Report ready: {0}" if ok else "Report failed: {0}").format(r.title),
                           "" if ok else values["progress"], f"/reports/{rid}")
         db.commit()
 

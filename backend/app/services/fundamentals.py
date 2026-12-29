@@ -5,9 +5,10 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..i18n import Labels, fmt, language, tr
 from ..models import Company, FinancialFact
 
-METRICS = {  # key: (label, explanation)
+METRICS = Labels({  # key: (label, explanation)
     "revenue": ("Revenue", "Sales recognised over the period, before any cost."),
     "gross_profit": ("Gross profit", "Revenue less the direct cost of goods and services sold."),
     "operating_income": ("Operating income", "Profit from operations, before interest and tax."),
@@ -24,8 +25,8 @@ METRICS = {  # key: (label, explanation)
     "current_assets": ("Current assets", "Assets expected to turn into cash within a year."),
     "current_liabilities": ("Current liabilities", "Obligations due within a year."),
     "diluted_shares": ("Diluted shares", "Weighted average shares, counting potential shares."),
-}
-RATIOS = {  # key: (label, unit, explanation)
+})
+RATIOS = Labels({  # key: (label, unit, explanation)
     "revenue_growth": ("Revenue growth", "%", "Revenue against the same period one year earlier."),
     "revenue_cagr_3y": ("Revenue CAGR, 3 years", "%", "Compound annual growth over the last three fiscal years."),
     "gross_margin": ("Gross margin", "%", "Gross profit as a share of revenue."),
@@ -37,7 +38,7 @@ RATIOS = {  # key: (label, unit, explanation)
     "current_ratio": ("Current ratio", "x", "Current assets over current liabilities. Below 1 can signal tight liquidity."),
     "debt_to_equity": ("Debt to equity", "x", "Total debt over shareholders' equity."),
     "interest_coverage": ("Interest coverage", "x", "Operating income over interest expense."),
-}
+})
 FLOW = {"revenue", "gross_profit", "operating_income", "net_income", "operating_cash_flow", "capex",
         "free_cash_flow", "interest_expense"}
 FINANCIALS = "Banking"
@@ -157,30 +158,33 @@ def risk_indicators(company: Company) -> list[dict]:
         out.append({"level": level, "title": title, "detail": detail, "rule": rule})
 
     if v.get("net_income", 0) < 0:
-        flag("high", "Loss-making", f"Net income of {money(v['net_income'], s['currency'])} over the period.", "Net income below zero")
+        flag("high", tr("Loss-making"), tr("Net income of {0} over the period.", money(v["net_income"], s["currency"])), tr("Net income below zero"))
     if not bank and v.get("free_cash_flow", 0) < 0:
-        flag("high", "Consuming cash", f"Free cash flow of {money(v['free_cash_flow'], s['currency'])}.", "Free cash flow below zero")
+        flag("high", tr("Consuming cash"), tr("Free cash flow of {0}.", money(v["free_cash_flow"], s["currency"])), tr("Free cash flow below zero"))
     if not bank and (cr := r.get("current_ratio")) is not None and cr < 1:
-        flag("medium", "Tight short-term liquidity", f"Current ratio of {cr:.2f}.", "Current ratio below 1.0")
+        flag("medium", tr("Tight short-term liquidity"), tr("Current ratio of {0:.2f}.", cr), tr("Current ratio below 1.0"))
     if (de := r.get("debt_to_equity")) is not None and de > 2:
-        flag("medium", "High leverage", f"Debt is {de:.1f} times equity.", "Debt to equity above 2.0")
+        flag("medium", tr("High leverage"), tr("Debt is {0:.1f} times equity.", de), tr("Debt to equity above 2.0"))
     if v.get("equity", 1) <= 0:
-        flag("medium", "Negative equity", "Liabilities exceed assets, often after large buybacks or losses.", "Equity at or below zero")
+        flag("medium", tr("Negative equity"), tr("Liabilities exceed assets, often after large buybacks or losses."), tr("Equity at or below zero"))
     if (ic := r.get("interest_coverage")) is not None and ic < 3:
-        flag("medium", "Thin interest coverage", f"Operating income covers interest {ic:.1f} times.", "Coverage below 3.0")
+        flag("medium", tr("Thin interest coverage"), tr("Operating income covers interest {0:.1f} times.", ic), tr("Coverage below 3.0"))
     if (g := r.get("revenue_growth")) is not None and g < -2:
-        flag("medium", "Shrinking revenue", f"Revenue changed by {g:+.1f}% year on year.", "Growth below -2%")
+        flag("medium", tr("Shrinking revenue"), tr("Revenue changed by {0:+.1f}% year on year.", g), tr("Growth below -2%"))
     if v.get("operating_income") is not None and p.get("operating_income") is not None and p.get("revenue") and v.get("revenue"):
         change = (v["operating_income"] / v["revenue"] - p["operating_income"] / p["revenue"]) * 100
         if change < -2:
-            flag("medium", "Margin compression", f"Operating margin moved {change:+.1f} points year on year.", "Change below -2 points")
+            flag("medium", tr("Margin compression"), tr("Operating margin moved {0:+.1f} points year on year.", change), tr("Change below -2 points"))
     return out
 
 
 def money(value: float | None, currency: str = "") -> str:
     if value is None:
-        return "not available"
+        return tr("not available")
     sign, n = ("-" if value < 0 else ""), abs(value)
+    if language() == "fr":
+        size, suffix = next(((s, x) for s, x in ((1e9, "Md"), (1e6, "M")) if n >= s), (1, ""))
+        return "\u00a0".join(x for x in (sign + fmt(n / size, ",.2f" if suffix else ",.0f"), suffix, currency) if x)
     for size, suffix in ((1e12, "tn"), (1e9, "bn"), (1e6, "m")):
         if n >= size:
             return f"{sign}{currency} {n / size:,.2f}{suffix}".strip()
@@ -193,14 +197,14 @@ def valuation(company: Company, price: float, currency: str, foreign_issuer: boo
     v = s.get("values", {})
     shares = v.get("diluted_shares")
     if not s:
-        return {"available": False, "reason": "No financial statements are available for this company."}
+        return {"available": False, "reason": tr("No financial statements are available for this company.")}
     if foreign_issuer:
-        return {"available": False, "reason": "This company trades in the US through depositary receipts. "
-                "One receipt may stand for several shares, so per-share multiples would be unreliable."}
+        return {"available": False, "reason": tr("This company trades in the US through depositary receipts. One receipt may stand for several shares, "
+                                                 "so per-share multiples would be unreliable.")}
     if s["currency"] != currency:
-        return {"available": False, "reason": f"The price is in {currency} but statements are in {s['currency']}."}
+        return {"available": False, "reason": tr("The price is in {0} but statements are in {1}.", currency, s["currency"])}
     if not shares:
-        return {"available": False, "reason": "No diluted share count was reported for the latest period."}
+        return {"available": False, "reason": tr("No diluted share count was reported for the latest period.")}
     cap = price * shares
     ev = cap + v.get("total_debt", 0) - v.get("cash", 0)
     return {
@@ -210,5 +214,5 @@ def valuation(company: Company, price: float, currency: str, foreign_issuer: boo
             "ev_operating_income": _div(ev, v.get("operating_income")),
             "fcf_yield": _div(v.get("free_cash_flow"), cap, 100),
         },
-        "basis": f"{s['basis']} to {s['period_end']}; {shares / 1e6:,.0f}m diluted shares",
+        "basis": tr("{0} to {1}; {2:,.0f}m diluted shares", tr(s["basis"]), s["period_end"], shares / 1000000.0),
     }

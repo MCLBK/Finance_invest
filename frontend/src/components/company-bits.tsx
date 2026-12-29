@@ -8,29 +8,32 @@ import { day, number, percent, tone } from "@/lib/format";
 import type { Company, Quote } from "@/lib/types";
 import { useDebounced } from "./search";
 import { Button, Tag, cx, useToast } from "./ui";
+import { tr } from "@/lib/i18n";
+
+/** Fictional companies carry a tag, so the English suffix of their stored name is not repeated. */
+export const companyName = (name: string) => name.replace(" (fictional)", "");
 
 export function CoverageTag({ coverage }: { coverage: Company["coverage"] }) {
-  if (coverage === "demo") return <Tag tone="warn">Fictional demo</Tag>;
-  if (coverage === "directory") return <Tag>Listing only</Tag>;
+  if (coverage === "demo") return <Tag tone="warn">{tr("Fictional demo")}</Tag>;
   return null;
 }
 
 export function CompanyLink({ c }: { c: Pick<Company, "id" | "name" | "ticker" | "exchange" | "coverage"> }) {
   return (
     <Link href={`/companies/${c.id}`} className="group block min-w-40">
-      <span className="font-medium group-hover:underline">{c.name.replace(" (fictional)", "")}</span>
+      <span className="font-medium group-hover:underline">{companyName(c.name)}</span>
       <span className="mt-0.5 flex items-center gap-2 text-xs text-muted">{c.ticker} · {c.exchange}<CoverageTag coverage={c.coverage} /></span>
     </Link>
   );
 }
 
 export function PriceCell({ quote }: { quote: Quote | null }) {
-  if (!quote) return <span className="text-muted" title="No price feed is connected for this company">No feed</span>;
+  if (!quote) return <span className="text-muted" title={tr("No price feed is connected for this company")}>{tr("No feed")}</span>;
   return (
-    <span title={`${quote.source}, close of ${day(quote.day)}`}>
+    <span title={tr("{0}, close of {1}", quote.source, day(quote.day))}>
       {number(quote.price)} <span className="text-xs text-muted">{quote.currency}</span>
       <span className={cx("ml-2", tone(quote.change_pct))}>{percent(quote.change_pct, { signed: true, digits: 2 })}</span>
-      {quote.quality === "simulated" && <span className="block text-xs text-warn">Simulated</span>}
+      {quote.quality === "simulated" && <span className="block text-xs text-warn">{tr("Simulated")}</span>}
     </span>
   );
 }
@@ -44,14 +47,14 @@ export function WatchButton({ id, watched, size }: { id: number; watched: boolea
     try {
       await api(`/watchlist/${id}`, { method: on ? "DELETE" : "PUT" });
       for (const key of ["/watchlist", "/overview", `/companies/${id}`]) cache.invalidateQueries({ queryKey: [key] });
-      toast(on ? "Removed from your watchlist" : "Added to your watchlist");
+      toast(on ? tr("Removed from your watchlist") : tr("Added to your watchlist"));
     } catch (e) { setOn(on); toast((e as Error).message, "error"); }
   };
-  return <Button size={size} aria-pressed={on} onClick={flip}>{on ? "Remove from watchlist" : "Add to watchlist"}</Button>;
+  return <Button size={size} aria-pressed={on} onClick={flip}>{on ? tr("Remove from watchlist") : tr("Add to watchlist")}</Button>;
 }
 
 /** Search field that returns one company; used by comparison, portfolios and alerts. */
-export function CompanyPicker({ onPick, exclude = [], label, id, placeholder = "Search by name or ticker" }: { onPick: (c: Company) => void; exclude?: number[]; label?: string; id?: string; placeholder?: string }) {
+export function CompanyPicker({ onPick, exclude = [], label, id, placeholder = tr("Search by name or ticker") }: { onPick: (c: Company) => void; exclude?: number[]; label?: string; id?: string; placeholder?: string }) {
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
@@ -76,7 +79,7 @@ export function CompanyPicker({ onPick, exclude = [], label, id, placeholder = "
               <button type="button" onMouseMove={() => setIndex(i)} onClick={() => pick(c)} className={cx("flex w-full justify-between gap-3 px-3 py-2 text-left", i === index && "bg-sunken")}><span className="truncate">{c.name}</span><span className="shrink-0 text-muted">{c.ticker}</span></button>
             </li>
           ))}
-          {!hits.length && <li className="px-3 py-2 text-muted">{data ? "No company found" : "Searching…"}</li>}
+          {!hits.length && <li className="px-3 py-2 text-muted">{data ? tr("No company found") : tr("Searching…")}</li>}
         </ul>
       )}
     </div>

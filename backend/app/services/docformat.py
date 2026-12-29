@@ -7,6 +7,7 @@ import re
 import unicodedata
 from datetime import date, datetime
 
+from ..i18n import tr
 from ..models import Company, Observation
 from .fundamentals import METRICS, RATIOS, money
 
@@ -54,28 +55,28 @@ class Sources:
 
     def company(self, c: Company) -> int:
         end = (c.snapshot or {}).get("period_end")
-        return self.add(c.source, f"{c.name}: financial statements", c.source_url, end,
+        return self.add(tr(c.source), tr("{0}: financial statements", c.name), c.source_url, end,
                         "simulated" if c.coverage == "demo" else "official")
 
     def observation(self, o: Observation, label: str) -> int:
-        return self.add(o.source, label, o.source_url.split("?")[0], o.period, o.quality)
+        return self.add(tr(o.source), label, o.source_url.split("?")[0], o.period, o.quality)
 
 
 def fmt_ratio(key: str, value: float | None) -> str:
     if value is None:
-        return "n/a"
-    return f"{value:.1f}%" if RATIOS[key][1] == "%" else f"{value:.2f}x"
+        return tr("n/a")
+    return tr("{0:.1f}%", value) if RATIOS[key][1] == "%" else tr("{0:.2f}x", value)
 
 
 def comparison_table(companies: list[Company], src: Sources, metrics=("revenue", "net_income", "free_cash_flow", "total_debt"),
                      ratios=("revenue_growth", "gross_margin", "operating_margin", "net_margin", "roe", "debt_to_equity")) -> dict:
     ids = [src.company(c) for c in companies]
-    rows = [["Period"] + [f"{c.snapshot['basis']} to {c.snapshot['period_end']}" for c in companies]]
-    rows += [[METRICS[m][0]] + [money(c.snapshot["values"].get(m), c.snapshot["currency"]) if m in c.snapshot["values"] else "n/a"
+    rows = [[tr("Period")] + [tr("{0} to {1}", tr(c.snapshot["basis"]), c.snapshot["period_end"]) for c in companies]]
+    rows += [[METRICS[m][0]] + [money(c.snapshot["values"].get(m), c.snapshot["currency"]) if m in c.snapshot["values"] else tr("n/a")
                                 for c in companies] for m in metrics]
     rows += [[RATIOS[r][0]] + [fmt_ratio(r, c.snapshot["ratios"].get(r)) for c in companies] for r in ratios]
-    return table("Side by side", ["Measure"] + [c.ticker for c in companies], rows, *ids,
-                 note="n/a means the company did not report the figure in a comparable form.")
+    return table(tr("Side by side"), [tr("Measure")] + [c.ticker for c in companies], rows, *ids,
+                 note=tr("n/a means the company did not report the figure in a comparable form."))
 
 
 def slug(value: str) -> str:

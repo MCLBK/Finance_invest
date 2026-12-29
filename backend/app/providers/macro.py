@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 
 from ..config import get_settings
+from ..i18n import Labels, Translated
 from .http import ProviderError, get
 
 UEMOA = {"BEN": "Benin", "BFA": "Burkina Faso", "CIV": "Côte d'Ivoire", "GNB": "Guinea-Bissau",
@@ -16,7 +17,7 @@ REGIONS = {"UEMOA": list(UEMOA), "Africa": [*UEMOA, "NGA", "GHA", "KEN", "ZAF", 
 
 
 @dataclass(frozen=True)
-class Indicator:
+class Indicator(Translated):
     key: str
     code: str
     label: str
@@ -55,9 +56,9 @@ WB_BY_KEY = {i.key: i for i in WORLD_BANK}
 
 XOF_PER_EUR = 655.957  # legal fixed parity of the CFA franc
 FX_CURRENCIES = ["USD", "GBP", "JPY", "CNY", "CHF", "ZAR", "INR", "BRL"]
-FX_LABELS = {"EURUSD": "Euro / US dollar", "EURGBP": "Euro / pound sterling", "EURJPY": "Euro / yen",
+FX_LABELS = Labels({"EURUSD": "Euro / US dollar", "EURGBP": "Euro / pound sterling", "EURJPY": "Euro / yen",
              "EURCNY": "Euro / yuan", "EURCHF": "Euro / Swiss franc", "EURZAR": "Euro / rand",
-             "EURINR": "Euro / rupee", "EURBRL": "Euro / real", "USDXOF": "US dollar / CFA franc"}
+             "EURINR": "Euro / rupee", "EURBRL": "Euro / real", "USDXOF": "US dollar / CFA franc"})
 
 FRED = [
     Indicator("fed_funds", "DFF", "US federal funds rate", "%", "Overnight rate steered by the Federal Reserve.", 2),

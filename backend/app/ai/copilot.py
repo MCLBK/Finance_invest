@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..deps import OrgAccess
+from ..i18n import fmt, tr
 from ..models import Company, NewsItem, Observation, User
 from ..providers.macro import AREAS, FX_LABELS, WB_BY_KEY
 from ..services import corporate, documents, fundamentals, lookup
@@ -69,7 +70,7 @@ class Toolbox:
 
     def run(self, name: str, args: dict) -> list[dict]:
         if name not in {t["name"] for t in self.specs()}:
-            raise ValueError(f"Tool {name} is not available.")
+            raise ValueError(tr("Tool {0} is not available.", name))
         blocks = getattr(self, name)(**args)
         self.blocks += [b for b in blocks if b not in self.blocks]
         return blocks
@@ -95,43 +96,43 @@ class Toolbox:
     def find_companies(self, query: str) -> list[dict]:
         rows = search_companies(self.db, query, 10)
         if not rows:
-            return self._miss(f"No covered company matches '{query}'.")
-        return [table("Matching companies", ["Company", "Ticker", "Exchange", "Sector", "Coverage"],
-                      [[c.name, c.ticker, c.exchange, c.sector, c.coverage] for c in rows])]
+            return self._miss(tr("No covered company matches '{0}'.", query))
+        return [table(tr("Matching companies"), [tr("Company"), tr("Ticker"), tr("Exchange"), tr("Sector"), tr("Coverage")],
+                      [[c.name, c.ticker, c.exchange, tr(c.sector), tr(c.coverage)] for c in rows])]
 
     def company_financials(self, ticker: str) -> list[dict]:
         c = self._company(ticker)
         if not c:
-            return self._miss(f"{ticker} is not covered.")
+            return self._miss(tr("{0} is not covered.", ticker))
         if not c.snapshot:
-            return self._miss(f"{c.name} is listed on {c.exchange}, but no financial statements are connected.")
+            return self._miss(tr("{0} is listed on {1}, but no financial statements are connected.", c.name, c.exchange))
         s, i = c.snapshot, self.src.company(c)
-        out = [table(f"{c.name}: {s['basis'].lower()} to {s['period_end']}", ["Measure", "Value"],
+        out = [table(tr("{0}: {1} to {2}", c.name, tr(s["basis"]).lower(), s["period_end"]), [tr("Measure"), tr("Value")],
                      [[METRICS[m][0], money(s["values"][m], s["currency"])] for m in
                       ("revenue", "operating_income", "net_income", "free_cash_flow", "cash", "total_debt") if m in s["values"]]
                      + [[RATIOS[r][0], fmt_ratio(r, v)] for r, v in s["ratios"].items()], i)]
         annual = fundamentals.load(self.db, c.id, "annual")["revenue"]
         if len(annual) > 1:
-            out.append(chart("Annual revenue", "bar", f"{s['currency']} bn", [{"name": "Revenue", "points": [
-                [f"FY{d.year}", round(f.value / 1e9, 2)] for d, f in list(annual.items())[-5:]]}], i))
+            out.append(chart(tr("Annual revenue"), "bar", tr("{0} bn", s["currency"]), [{"name": tr("Revenue"), "points": [
+                [tr("FY{0}", str(d.year)), round(f.value / 1e9, 2)] for d, f in list(annual.items())[-5:]]}], i))
         risks = fundamentals.risk_indicators(c)
-        out.append(claims(*(claim("calculation", f"{r['title']}. {r['detail']} Rule: {r['rule'].lower()}.", i) for r in risks))
-                   if risks else claims(claim("calculation", "None of the platform's risk thresholds is crossed for this period.", i)))
+        out.append(claims(*(claim("calculation", tr("{0}. {1} Rule: {2}.", r["title"], r["detail"], r["rule"].lower()), i) for r in risks))
+                   if risks else claims(claim("calculation", tr("None of the platform's risk thresholds is crossed for this period."), i)))
         return out
 
     def compare_companies(self, tickers: list[str]) -> list[dict]:
         found = [c for t in tickers[:5] if (c := self._company(t))]
         for t in tickers[:5]:
             if not self._company(t):
-                self._miss(f"{t} is not covered.")
+                self._miss(tr("{0} is not covered.", t))
         ready = [c for c in found if c.snapshot]
         for c in found:
             if not c.snapshot:
-                self._miss(f"No financial statements are connected for {c.name}.")
+                self._miss(tr("No financial statements are connected for {0}.", c.name))
         if len({c.snapshot["currency"] for c in ready}) > 1:
-            self._assume("Amounts are in each company's reporting currency and are not converted. Compare ratios, not amounts.")
+            self._assume(tr("Amounts are in each company's reporting currency and are not converted. Compare ratios, not amounts."))
         if len({c.snapshot["period_end"] for c in ready}) > 1:
-            self._assume("Period ends differ between companies.")
+            self._assume(tr("Period ends differ between companies."))
         return [comparison_table(ready, self.src)] if ready else []
 
     def screen_companies(self, sector: str, min_growth: float | None = None, min_net_margin: float | None = None) -> list[dict]:
@@ -142,10 +143,10 @@ class Toolbox:
         if min_net_margin is not None:
             rows = [c for c in rows if (r(c, "net_margin") or -999) >= min_net_margin]
         if not rows:
-            return self._miss(f"No covered company in {sector} meets these conditions.")
+            return self._miss(tr("No covered company in {0} meets these conditions.", tr(sector)))
         rows.sort(key=lambda c: -(r(c, "revenue_growth") or -999))
-        self._assume("Covers companies in this platform's directory, not every listed company in the sector.")
-        return [table(f"{sector}: companies by growth", ["Company", "Growth", "Net margin", "FCF margin", "Risk indicators"],
+        self._assume(tr("Covers companies in this platform's directory, not every listed company in the sector."))
+        return [table(tr("{0}: companies by growth", tr(sector)), [tr("Company"), tr("Growth"), tr("Net margin"), tr("FCF margin"), tr("Risk indicators")],
                       [[f"{c.name} ({c.ticker})", *(fmt_ratio(k, r(c, k)) for k in ("revenue_growth", "net_margin", "fcf_margin")),
                         str(len(fundamentals.risk_indicators(c)))] for c in rows], *(self.src.company(c) for c in rows))]
 
@@ -154,10 +155,10 @@ class Toolbox:
         indicators = [i for i in indicators if i in WB_BY_KEY][:4]
         obs = latest_observations(self.db, areas, indicators)
         if not obs:
-            return self._miss("No observation is available for this combination of economy and indicator.")
+            return self._miss(tr("No observation is available for this combination of economy and indicator."))
         ids = {k: self.src.observation(o, WB_BY_KEY[k].label) for (_, k), o in obs.items()}
-        out = [table("Latest values", ["Economy", *(WB_BY_KEY[k].label for k in indicators)],
-                     [[AREAS[a], *(f"{_fmt(obs[(a, k)].value, WB_BY_KEY[k].unit)} ({obs[(a, k)].period.year})" if (a, k) in obs else "n/a"
+        out = [table(tr("Latest values"), [tr("Economy"), *(WB_BY_KEY[k].label for k in indicators)],
+                     [[tr(AREAS[a]), *(f"{_fmt(obs[(a, k)].value, WB_BY_KEY[k].unit)} ({obs[(a, k)].period.year})" if (a, k) in obs else tr("n/a")
                                    for k in indicators)] for a in areas], *ids.values())]
         k = indicators[0]
         lines = []
@@ -165,7 +166,7 @@ class Toolbox:
             pts = [[o.period.isoformat(), round(o.value, 2)] for o in self.db.scalars(select(Observation).where(
                 Observation.area == a, Observation.indicator == k, Observation.period >= date(2012, 1, 1)).order_by(Observation.period))]
             if len(pts) > 2:
-                lines.append({"name": AREAS[a], "points": pts})
+                lines.append({"name": tr(AREAS[a]), "points": pts})
         if lines:
             out.append(chart(WB_BY_KEY[k].label, "line", WB_BY_KEY[k].unit, lines, ids.get(k, 0)))
         return out
@@ -174,14 +175,14 @@ class Toolbox:
         rows = list(self.db.scalars(select(Observation).where(Observation.area == "FX", Observation.indicator == pair)
                                     .order_by(Observation.period.desc()).limit(260)))
         if not rows:
-            return self._miss(f"No reference rate is stored for {pair}.")
-        now, i = rows[0], self.src.observation(rows[0], f"{FX_LABELS[pair]} reference rate")
+            return self._miss(tr("No reference rate is stored for {0}.", pair))
+        now, i = rows[0], self.src.observation(rows[0], tr("{0} reference rate", FX_LABELS[pair]))
 
         def change(n):
-            return f"{(now.value / rows[n].value - 1) * 100:+.2f}%" if len(rows) > n else "n/a"
+            return tr("{0:+.2f}%", (now.value / rows[n].value - 1) * 100) if len(rows) > n else tr("n/a")
 
-        return [table(FX_LABELS[pair], ["Measure", "Value"], [["Rate", f"{now.value:,.4f} {now.unit}"], ["Date", now.period.isoformat()],
-                      ["Change, 5 sessions", change(5)], ["Change, 22 sessions", change(22)], ["Change, 1 year", change(255)]], i)]
+        return [table(FX_LABELS[pair], [tr("Measure"), tr("Value")], [[tr("Rate"), f"{fmt(now.value, ',.4f')} {now.unit}"], [tr("Date"), now.period.isoformat()],
+                      [tr("Change, 5 sessions"), change(5)], [tr("Change, 22 sessions"), change(22)], [tr("Change, 1 year"), change(255)]], i)]
 
     def official_news(self, query: str) -> list[dict]:
         words = [w for w in documents._tokens(query) if len(w) > 2]
@@ -189,8 +190,8 @@ class Toolbox:
         scored = [(sum(w in lookup.fold(f"{n.title} {n.summary} {n.source} {n.region} {' '.join(n.topics)}") for w in words), n) for n in rows]
         hits = [n for s, n in sorted(scored, key=lambda x: -x[0]) if s][:6]
         if not hits:
-            return self._miss("No recent official announcement matches this request.")
-        return [claims(*(claim("fact", f"{n.source}, {n.published_at:%d %b %Y}: {n.title}",
+            return self._miss(tr("No recent official announcement matches this request."))
+        return [claims(*(claim("fact", tr("{0}, {1:%d %b %Y}: {2}", tr(n.source), n.published_at, n.title),
                                self.src.add(n.source, n.title, n.url, n.published_at)) for n in hits))]
 
     # organization data: the ledger is loaded through the already verified membership
@@ -203,7 +204,7 @@ class Toolbox:
 
     def _org_source(self) -> int:
         l = self.ledger
-        return self.src.add(self.access.org.name, "Imported financial records", "", l.months[-1] if l.months else None, "private")
+        return self.src.add(self.access.org.name, tr("Imported financial records"), "", l.months[-1] if l.months else None, "private")
 
     def _m(self, value: float | None) -> str:
         return money(value, self.access.org.currency)
@@ -211,74 +212,75 @@ class Toolbox:
     def org_performance(self) -> list[dict]:
         o = corporate.overview(self.ledger)
         if not o["has_data"] or not o["quarters"]:
-            return self._miss("This workspace has no complete quarter of financial data yet.")
+            return self._miss(tr("This workspace has no complete quarter of financial data yet."))
         i, q = self._org_source(), o["quarters"][-4:]
-        self._assume(f"Quarters follow a fiscal year starting in month {self.access.org.fiscal_year_start}. Partial quarters are excluded.")
-        keys = [("revenue", "Revenue"), ("cost_of_sales", "Cost of sales"), ("operating_expense", "Operating expenses"),
-                ("operating_income", "Operating income"), ("net_income", "Net income")]
-        return [table("Quarterly performance", ["Measure", *(x["label"] for x in q)], [[n, *(self._m(x[k]) for x in q)] for k, n in keys], i),
-                chart("Revenue and operating expenses", "bar", self.access.org.currency, [
+        self._assume(tr("Quarters follow a fiscal year starting in month {0}. Partial quarters are excluded.", self.access.org.fiscal_year_start))
+        keys = [("revenue", tr("Revenue")), ("cost_of_sales", tr("Cost of sales")), ("operating_expense", tr("Operating expenses")),
+                ("operating_income", tr("Operating income")), ("net_income", tr("Net income"))]
+        return [table(tr("Quarterly performance"), [tr("Measure"), *(x["label"] for x in q)], [[n, *(self._m(x[k]) for x in q)] for k, n in keys], i),
+                chart(tr("Revenue and operating expenses"), "bar", self.access.org.currency, [
                     {"name": n, "points": [[x["label"], x[k]] for x in q]} for k, n in (keys[0], keys[2])], i)]
 
     def org_variance(self, category: str) -> list[dict]:
         v = corporate.variance(self.ledger, category)
         if not v:
-            return self._miss("Two complete quarters are needed to explain a change.")
+            return self._miss(tr("Two complete quarters are needed to explain a change."))
         i, up = self._org_source(), v["change"] >= 0
         lead = [d for d in v["drivers"] if d["change"] * v["change"] > 0][:3]
-        pct = f" ({v['change_pct']:+.1f}%)" if v["change_pct"] is not None else ""
-        items = [claim("calculation", f"{v['label']} {'rose' if up else 'fell'} by {self._m(abs(v['change']))}{pct} between {v['from']} and "
-                       f"{v['to']}, from {self._m(v['before'])} to {self._m(v['after'])}.", i)]
-        items += [claim("calculation", f"{d['name']} explains {d['share']:.0f}% of the change ({self._m(d['change'])}).", i) for d in lead]
+        pct = tr(" ({0:+.1f}%)", v["change_pct"]) if v["change_pct"] is not None else ""
+        items = [claim("calculation", tr("{0} {1} by {2}{3} between {4} and {5}, from {6} to {7}.",
+                v["label"], tr("rose" if up else "fell"), self._m(abs(v["change"])), pct, v["from"], v["to"], self._m(v["before"]), self._m(v["after"])), i)]
+        items += [claim("calculation", tr("{0} explains {1:.0f}% of the change ({2}).", d["name"], d["share"], self._m(d["change"])), i) for d in lead]
         a, b = v["share_of_revenue"]
         if category != "revenue" and a is not None and b is not None:
-            items.append(claim("calculation", f"Relative to revenue, {v['label'].lower()} moved from {a}% to {b}%.", i))
-        self._miss("The records show which accounts moved, not the business reason. Invoices or management notes would be needed for that.")
-        return [claims(*items), table("Drivers of the change", ["Account", v["from"], v["to"], "Change"],
+            items.append(claim("calculation", tr("Relative to revenue, {0} moved from {1}% to {2}%.", v["label"].lower(), a, b), i))
+        self._miss(tr("The records show which accounts moved, not the business reason. Invoices or management notes would "
+                      "be needed for that."))
+        return [claims(*items), table(tr("Drivers of the change"), [tr("Account"), v["from"], v["to"], tr("Change")],
                                       [[d["name"], self._m(d["before"]), self._m(d["after"]), self._m(d["change"])] for d in v["drivers"][:8]], i)]
 
     def org_activities(self) -> list[dict]:
         a = corporate.activities(self.ledger)
         if not a["rows"]:
-            return self._miss("No activity is recorded in the imported data.")
+            return self._miss(tr("No activity is recorded in the imported data."))
         i, top = self._org_source(), a["rows"][0]
-        self._assume(f"Contribution is revenue less costs recorded against the activity, {a['from'][:7]} to {a['to'][:7]}.",
-                     f"Shared costs of {self._m(a['shared_costs'])} are not allocated to activities.")
-        return [claims(claim("calculation", f"{top['name']} contributes most, with {self._m(top['contribution'])} and a margin of {top['margin']}%.", i)),
-                table("Contribution by activity", ["Activity", "Revenue", "Direct costs", "Contribution", "Margin"],
+        self._assume(tr("Contribution is revenue less costs recorded against the activity, {0} to {1}.", a["from"][:7], a["to"][:7]),
+                     tr("Shared costs of {0} are not allocated to activities.", self._m(a["shared_costs"])))
+        return [claims(claim("calculation", tr("{0} contributes most, with {1} and a margin of {2}%.", top["name"], self._m(top["contribution"]), top["margin"]), i)),
+                table(tr("Contribution by activity"), [tr("Activity"), tr("Revenue"), tr("Direct costs"), tr("Contribution"), tr("Margin")],
                       [[r["name"], self._m(r["revenue"]), self._m(r["direct_costs"]), self._m(r["contribution"]),
-                        f"{r['margin']}%" if r["margin"] is not None else "n/a"] for r in a["rows"]], i)]
+                        tr("{0}%", r["margin"]) if r["margin"] is not None else tr("n/a")] for r in a["rows"]], i)]
 
     def org_budget(self) -> list[dict]:
         b = corporate.budget_execution(self.ledger)
         if not b:
-            return self._miss("No budget has been imported for the months covered by actual figures.")
-        return [table(f"Budget execution, {b['from'][:7]} to {b['to'][:7]}", ["Measure", "Actual", "Budget", "Gap", "Execution"],
+            return self._miss(tr("No budget has been imported for the months covered by actual figures."))
+        return [table(tr("Budget execution, {0} to {1}", b["from"][:7], b["to"][:7]), [tr("Measure"), tr("Actual"), tr("Budget"), tr("Gap"), tr("Execution")],
                       [[r["label"], self._m(r["actual"]), self._m(r["budget"]), self._m(r["gap"]),
-                        f"{r['execution']}%" if r["execution"] is not None else "n/a"] for r in b["rows"]], self._org_source())]
+                        tr("{0}%", r["execution"]) if r["execution"] is not None else tr("n/a")] for r in b["rows"]], self._org_source())]
 
     def org_scenario(self, revenue_change_pct: float, opex_change_pct: float = 0, months: int = 6) -> list[dict]:
         s = corporate.scenario(self.ledger, max(-100, min(500, revenue_change_pct)), max(-100, min(500, opex_change_pct)), max(1, min(24, months)))
         if not s:
-            return self._miss("At least three months of data are needed for a cash scenario.")
+            return self._miss(tr("At least three months of data are needed for a cash scenario."))
         i = self._org_source()
-        self._assume(f"Starting point: {s['basis']}.", *s["assumptions"])
+        self._assume(tr("Starting point: {0}.", s["basis"]), *s["assumptions"])
         end = s["path"][-1]
-        items = [claim("projection", f"With revenue {revenue_change_pct:+g}%, the monthly result moves from {self._m(s['base_monthly']['net'])} to "
-                       f"{self._m(s['scenario_monthly']['net'])}, a difference of {self._m(s['impact'])} over {s['months']} months.", i)]
+        items = [claim("projection", tr("With revenue {0:+g}%, the monthly result moves from {1} to {2}, a difference of {3} over {4} months.",
+                revenue_change_pct, self._m(s["base_monthly"]["net"]), self._m(s["scenario_monthly"]["net"]), self._m(s["impact"]), s["months"]), i)]
         if s["opening_cash"] is not None:
-            items.append(claim("projection", f"Cash would stand at {self._m(end['scenario'])} instead of {self._m(end['base'])} in {end['month'][:7]}.", i))
+            items.append(claim("projection", tr("Cash would stand at {0} instead of {1} in {2}.", self._m(end["scenario"]), self._m(end["base"]), end["month"][:7]), i))
         if s["runway_months"]:
-            items.append(claim("projection", f"At that rate, available cash would last {s['runway_months']} months.", i))
-        return [claims(*items), chart("Projected cash", "line", self.access.org.currency, [
-            {"name": "Current pace", "points": [[p["month"], p["base"]] for p in s["path"]]},
-            {"name": f"Revenue {revenue_change_pct:+g}%", "points": [[p["month"], p["scenario"]] for p in s["path"]]}], i)]
+            items.append(claim("projection", tr("At that rate, available cash would last {0} months.", s["runway_months"]), i))
+        return [claims(*items), chart(tr("Projected cash"), "line", self.access.org.currency, [
+            {"name": tr("Current pace"), "points": [[p["month"], p["base"]] for p in s["path"]]},
+            {"name": tr("Revenue {0:+g}%", revenue_change_pct), "points": [[p["month"], p["scenario"]] for p in s["path"]]}], i)]
 
     def search_documents(self, query: str) -> list[dict]:
         hits = documents.search(self.db, self.access.org.id, query, 4)
         if not hits:
-            return self._miss("No passage in the workspace documents matches this question.")
-        return [claims(*(claim("fact", f"\"{h['text'][:420]}\"", self.src.add(self.access.org.name, f"{h['document']}, page {h['page']}",
+            return self._miss(tr("No passage in the workspace documents matches this question."))
+        return [claims(*(claim("fact", f"\"{h['text'][:420]}\"", self.src.add(self.access.org.name, tr("{0}, page {1}", h["document"], h["page"]),
                                                                              quality="private")) for h in hits))]
 
 
@@ -316,54 +318,55 @@ def route(tools: Toolbox, question: str, company: Company | None) -> str:
         if pct is not None and re.search(r"cash|if|what happens|scenario|tresorerie|\bsi\b", q):
             tools.run("org_scenario", {"revenue_change_pct": 0 if expense and "revenue" not in q else pct,
                                        "opex_change_pct": pct if expense and "revenue" not in q else 0})
-            return "Here is the effect on cash, starting from your last three months."
+            return tr("Here is the effect on cash, starting from your last three months.")
         if re.search(r"activit|segment|product line|profitab|contribut|rentab", q):
             tools.run("org_activities", {})
-            return "Here is what each activity contributes after its own costs."
+            return tr("Here is what each activity contributes after its own costs.")
         if re.search(r"budget", q):
             tools.run("org_budget", {})
-            return "Here is budget execution for the current fiscal year."
+            return tr("Here is budget execution for the current fiscal year.")
         if re.search(r"why|increase|decrease|chang|driv|explain|pourquoi|augment|baiss", q) and (expense or re.search(r"revenue|sales|ventes|chiffre", q)):
             cat = "cost_of_sales" if re.search(r"cost of sales|direct cost", q) else "operating_expense" if expense else "revenue"
             tools.run("org_variance", {"category": cat})
-            return "Here is what moved between your last two complete quarters."
+            return tr("Here is what moved between your last two complete quarters.")
         if re.search(r"quarter|revenue|perform|income|profit|cash|result|trimestre|resultat|summar", q):
             tools.run("org_performance", {})
-            return "Here are your most recent complete quarters."
+            return tr("Here are your most recent complete quarters.")
         if _ORG.search(q) or re.search(r"document|contract|file|pdf", q):
             tools.run("search_documents", {"query": question})
             if not tools.src.items:
-                return "I could not find an answer in this workspace."
-            return "These passages in your documents are the closest match."
+                return tr("I could not find an answer in this workspace.")
+            return tr("These passages in your documents are the closest match.")
 
     for name in lookup.unknown_names(db, question):
-        tools._miss(f"{name} is not covered by the connected sources.")
+        tools._miss(tr("{0} is not covered by the connected sources.", name))
     companies = lookup.find_companies(db, question)
     if not companies and company and re.search(r"\b(it|its|this|the) ?(company|risks?|margins?|debt|revenue|growth)?\b", q):
         companies = [company]
     sectors, areas = lookup.find_sectors(question), lookup.find_areas(question)
     if len(companies) > 1:
         tools.run("compare_companies", {"tickers": [c.ticker for c in companies]})
-        return f"Here is {', '.join(c.name for c in companies[:5])} on the latest figures each has filed."
+        return tr("Here is {0} on the latest figures each has filed.", ", ".join((c.name for c in companies[:5])))
     if companies:
         tools.run("company_financials", {"ticker": companies[0].ticker})
-        return f"Here is what the latest filings show for {companies[0].name}." if companies[0].snapshot else \
-            f"I can identify {companies[0].name}, but I have no financial statements for it."
+        return tr("Here is what the latest filings show for {0}.", companies[0].name) if companies[0].snapshot else \
+            tr("I can identify {0}, but I have no financial statements for it.", companies[0].name)
     if re.search(r"exchange rate|eur ?/? ?usd|dollar|\bcfa\b|\bxof\b|currency|taux de change|devise", q):
         tools.run("exchange_rate", {"pair": "USDXOF" if re.search(r"cfa|xof|franc|benin|uemoa|west africa", q) else "EURUSD"})
-        return "Here is the latest reference rate."
+        return tr("Here is the latest reference rate.")
     if areas:
         tools.run("economic_indicators", {"areas": areas, "indicators": lookup.find_indicators(question)[:3] or ["gdp_growth", "inflation"]})
-        return "Here are the latest official figures."
+        return tr("Here are the latest official figures.")
     if sectors:
         for s in sectors[:2]:
             tools.run("screen_companies", {"sector": s})
-        return "These covered companies operate in that sector. A place on the list is a starting point for research, not a recommendation."
+        return tr("These covered companies operate in that sector. A place on the list is a starting point for "
+                  "research, not a recommendation.")
     if re.search(r"news|announce|central bank|bceao|\becb\b|\bfed\b|regulat|policy|actualite|banque centrale", q):
         tools.run("official_news", {"query": question})
-        return "Here are the closest official announcements."
-    tools._miss("The question does not name a company, sector, economy or workspace figure that I can look up.")
-    return "I could not match this question to the data available here."
+        return tr("Here are the closest official announcements.")
+    tools._miss(tr("The question does not name a company, sector, economy or workspace figure that I can look up."))
+    return tr("I could not match this question to the data available here.")
 
 
 SYSTEM = """You are the research assistant of {product}, a financial intelligence platform used by analysts and business owners.
@@ -393,6 +396,6 @@ def answer(db: Session, user: User, org: OrgAccess | None, question: str, histor
         text = llm.converse(SYSTEM.format(product=get_settings().product_name), messages, tools.specs(), tools.run_json)
         engine = llm.model
     else:
-        text, engine = route(tools, question, company), "Rule-based engine"
+        text, engine = route(tools, question, company), tr("Rule-based engine")
     return text, {"blocks": tools.blocks, "sources": tools.src.items, "assumptions": tools.assumptions,
                   "missing": tools.missing, "engine": engine}

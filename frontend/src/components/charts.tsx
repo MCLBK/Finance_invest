@@ -5,6 +5,7 @@ import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, ReferenceLine,
 import type { Series } from "@/lib/types";
 import { compact, day, month as monthLabel } from "@/lib/format";
 import { cx } from "./ui";
+import { LOCALE, tr } from "@/lib/i18n";
 
 export const COLORS = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)"];
 const AXIS = { fontSize: 12, fill: "var(--muted)" };
@@ -15,7 +16,7 @@ function xLabel(x: string, span: "year" | "month" | "day" | "days", long = false
   if (!isDate(x)) return x;
   if (span === "year") return x.slice(0, 4);
   if (span === "month" || (span === "days" && !long)) return monthLabel(x);
-  return long ? day(x) : new Date(x).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  return long ? day(x) : new Date(x).toLocaleDateString(LOCALE, { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
 type TipProps = { active?: boolean; label?: string | number; payload?: readonly { name?: unknown; value?: unknown; color?: string; dataKey?: unknown }[] };
@@ -54,18 +55,18 @@ export function Chart({ title, unit = "", series, kind = "line", height = 240, f
   const crossesZero = Math.min(...values) < 0;
   const common = {
     x: <XAxis key="x" dataKey="x" tick={AXIS} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} minTickGap={28} interval={kind === "bar" && xs.length <= 12 ? 0 : undefined} tickFormatter={(x: string) => xLabel(x, span)} />,
-    y: <YAxis key="y" tick={AXIS} tickLine={false} axisLine={false} width={54} tickFormatter={(v: number) => compact(v, 1)} domain={kind === "line" && !crossesZero ? ["auto", "auto"] : undefined} />,
+    y: <YAxis key="y" tick={AXIS} tickLine={false} axisLine={false} width={LOCALE === "fr-FR" ? 62 : 54} tickFormatter={(v: number) => compact(v, 1)} domain={kind === "line" && !crossesZero ? ["auto", "auto"] : undefined} />,
     grid: <CartesianGrid key="g" vertical={false} stroke="var(--line)" />,
     zero: crossesZero ? <ReferenceLine key="z" y={0} stroke="var(--line-strong)" /> : null,
   };
 
   return (
-    <figure className={cx("min-w-0", !bare && "rounded border border-line bg-surface p-4")}>
+    <figure className={cx("min-w-0", !bare && "chart border-t border-line-strong pt-3")}>
       <figcaption className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <span><span className="font-medium">{title}</span>{unit && <span className="text-muted"> ({unit})</span>}</span>
+        <span><span className="font-semibold">{title}</span>{unit && <span className="text-muted"> ({unit})</span>}</span>
         <span className="flex items-center gap-3 text-[13px]">
           {aside}
-          <button type="button" className="text-muted underline decoration-line-strong underline-offset-3 hover:text-ink" onClick={() => setAsTable(!asTable)}>{asTable ? "Show chart" : "Show table"}</button>
+          <button type="button" className="text-muted underline decoration-line-strong underline-offset-3 hover:text-ink" onClick={() => setAsTable(!asTable)}>{asTable ? tr("Show chart") : tr("Show table")}</button>
         </span>
       </figcaption>
       {shown.length > 1 && !asTable && (
@@ -76,18 +77,18 @@ export function Chart({ title, unit = "", series, kind = "line", height = 240, f
       {asTable ? (
         <div className="overflow-auto" style={{ maxHeight: height + 40 }}>
           <table className="w-full text-[13px]">
-            <thead><tr className="border-b border-line-strong text-muted"><th scope="col" className="py-1.5 text-left font-medium">Period</th>{shown.map((s) => <th key={s.name} scope="col" className="py-1.5 pl-4 text-right font-medium">{s.name}</th>)}</tr></thead>
+            <thead><tr className="border-b border-line-strong text-muted"><th scope="col" className="py-1.5 text-left font-medium">{tr("Period")}</th>{shown.map((s) => <th key={s.name} scope="col" className="py-1.5 pl-4 text-right font-medium">{s.name}</th>)}</tr></thead>
             <tbody>{data.map((d) => <tr key={d.x} className="border-b border-line"><th scope="row" className="py-1.5 text-left font-normal">{fmtX(d.x)}</th>{lookup.map((m, i) => <td key={i} className="py-1.5 pl-4 text-right">{m.get(d.x) == null ? "–" : show(m.get(d.x)!)}</td>)}</tr>)}</tbody>
           </table>
         </div>
       ) : (
-        <div style={{ height }} role="img" aria-label={`${title}. Use Show table for the values.`}>
+        <div style={{ height }} role="img" aria-label={tr("{0}. Use Show table for the values.", title)}>
           <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 600, height }}>
             {kind === "bar" ? (
               <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: 0 }} barGap={2} barCategoryGap="28%" accessibilityLayer>
                 {common.grid}{common.x}{common.y}{common.zero}
                 <Tooltip cursor={{ fill: "var(--sunken)" }} content={(p) => <Tip {...(p as unknown as TipProps)} format={show} fmtX={fmtX} />} />
-                {shown.map((s, i) => <Bar key={s.name} dataKey={`s${i}`} name={s.name} fill={COLORS[i]} maxBarSize={24} radius={[3, 3, 0, 0]} isAnimationActive={false} />)}
+                {shown.map((s, i) => <Bar key={s.name} dataKey={`s${i}`} name={s.name} fill={COLORS[i]} maxBarSize={24} radius={[2, 2, 0, 0]} isAnimationActive={false} />)}
               </BarChart>
             ) : (
               <ComposedChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: 0 }} accessibilityLayer>
@@ -108,5 +109,5 @@ export function Chart({ title, unit = "", series, kind = "line", height = 240, f
 export function Sparkline({ values, label }: { values: number[]; label: string }) {
   const lo = Math.min(...values), range = Math.max(...values) - lo || 1;
   const pts = values.map((v, i) => `${((i / (values.length - 1)) * 96 + 2).toFixed(1)},${(26 - ((v - lo) / range) * 22).toFixed(1)}`);
-  return <svg viewBox="0 0 100 28" className="h-7 w-24" role="img" aria-label={label}><polyline points={pts.join(" ")} fill="none" stroke="var(--muted)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" /></svg>;
+  return <svg viewBox="0 0 100 28" className="h-7 w-24" role="img" aria-label={label}><polygon points={`2,28 ${pts.join(" ")} 98,28`} fill="var(--c1)" opacity="0.1" /><polyline points={pts.join(" ")} fill="none" stroke="var(--c1)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" /></svg>;
 }

@@ -82,6 +82,8 @@ backend/app/api           HTTP endpoints, validation, access control
 - **The model does not supply figures from memory.** It calls the same tools as the rule-based engine, and citations it did not receive are removed.
 - **Jobs live in the database.** The `reports` table is the queue, so there is no broker to run. Rate limits are kept in memory per process; add Redis before running several API instances.
 - **Workspace isolation.** Every workspace route resolves membership and role first, and answers 404 to outsiders. Tests try the read, delete and assistant routes from another tenant.
+- **Annual accounts.** `services/statements.py` reads SYSCOHADA statements by their reference (XB, XI, BZ…) and published reports by their wording. It only proposes: a member confirms each figure, which then keeps its document, page and whether it was corrected by hand. Figures, including those of BRVM companies, stay in the workspace that confirmed them.
+- **Two languages.** English source text is the key; French is in `frontend/src/lib/fr.ts` and `backend/app/locales/fr.py`. The choice is kept in the `cadran_lang` cookie, which the API also reads. A report keeps the language it was written in.
 - **Demo data.** `DEMO_MODE` adds three fictional companies with simulated prices. Real companies never receive simulated figures.
 
 ## Data sources
@@ -106,7 +108,8 @@ Free plans suit evaluation, not a commercial product. A new price provider imple
 
 - No email is sent. Invitation links are copied by hand, and there is no password reset yet.
 - Document search is lexical (BM25), not based on embeddings.
-- BRVM companies have no accounts or prices.
+- BRVM companies have no prices. Their accounts appear only after a workspace imports a published report.
+- Annual accounts cannot be read from scanned PDFs; figures can then be typed. They are not yet used by the assistant or in PDF reports.
 - Company statements cover SEC registrants only. Some issuers do not tag every line, and those figures show as not reported.
 - Forecasts are linear and ignore seasonality.
 

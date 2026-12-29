@@ -7,6 +7,7 @@ from sqlalchemy import delete, func, select
 
 from ..ai.copilot import search_companies
 from ..deps import DB, CurrentUser
+from ..i18n import tr
 from ..models import Company, Filing, PriceBar, WatchlistItem, utcnow
 from ..providers import prices
 from ..providers.http import ProviderError
@@ -34,7 +35,7 @@ def last_prices(db, ids: list[int]) -> dict[int, dict]:
 def summary(c: Company, price: dict | None = None) -> dict:
     s = c.snapshot or {}
     return {"id": c.id, "ticker": c.ticker, "name": c.name, "exchange": c.exchange, "country": c.country, "sector": c.sector,
-            "industry": c.industry, "coverage": c.coverage, "basis": s.get("basis"), "period_end": s.get("period_end"),
+            "industry": tr(c.industry), "coverage": c.coverage, "basis": tr(s["basis"]) if s else None, "period_end": s.get("period_end"),
             "currency": s.get("currency"), "values": s.get("values", {}), "ratios": s.get("ratios", {}),
             "stale": fundamentals.is_stale(c), "risk_count": len(fundamentals.risk_indicators(c)) if s else None, "quote": price}
 
@@ -42,7 +43,7 @@ def summary(c: Company, price: dict | None = None) -> dict:
 def get_company(db, company_id: int) -> Company:
     c = db.get(Company, company_id)
     if not c:
-        raise HTTPException(404, "Company not found.")
+        raise HTTPException(404, tr("Company not found."))
     return c
 
 
@@ -142,8 +143,8 @@ def price_history(company_id: int, db: DB, _: CurrentUser, range: Literal["1M", 
     since = date.today() - timedelta(days=RANGES[range])
     bars = list(db.scalars(select(PriceBar).where(PriceBar.company_id == c.id, PriceBar.day >= since).order_by(PriceBar.day)))
     if not bars:
-        reason = message or ("No price feed is connected. Add a Twelve Data or Alpha Vantage key to show end-of-day prices."
-                             if c.coverage == "full" else "Prices for this exchange need a licensed feed, which is not connected.")
+        reason = message or (tr("No price feed is connected. Add a Twelve Data or Alpha Vantage key to show end-of-day prices.")
+                             if c.coverage == "full" else tr("Prices for this exchange need a licensed feed, which is not connected."))
         return {"available": False, "reason": reason, "bars": []}
     closes = [b.close for b in bars]
     peak, drawdown = closes[0], 0.0
@@ -183,7 +184,7 @@ def add_company(body: AddCompany, user: CurrentUser):
         return {"id": ingest.sync_company(body.cik)}
     except ProviderError as exc:
         text = str(exc)
-        raise HTTPException(404 if "404" in text else 502, "No SEC registrant with financial statements matches this CIK." if "404" in text else text) from exc
+        raise HTTPException(404 if "404" in text else 502, tr("No SEC registrant with financial statements matches this CIK.") if "404" in text else text) from exc
 
 
 @router.get("/compare")
@@ -230,9 +231,9 @@ def search(db: DB, user: CurrentUser, q: Annotated[str, Query(min_length=1, max_
     indicators = [("indicator", i.label, i.unit, f"/economy?indicator={i.key}") for i in WB_BY_KEY.values()]
     indicators += [("indicator", i.label, i.unit, "/economy") for i in FRED_BY_KEY.values()] if ingest.get_settings().fred_api_key else []
     fx = [("rate", label, k, f"/economy?pair={k}") for k, label in FX_LABELS.items()]
-    sectors = [("sector", s, "Companies in this sector", f"/invest?sector={s.replace('&', '%26')}") for s in SECTOR_WORDS]
+    sectors = [("sector", s, tr("Companies in this sector"), f"/invest?sector={s.replace('&', '%26')}") for s in SECTOR_WORDS]
     out = [{"type": "company", "title": c.name, "detail": f"{c.ticker} · {c.exchange}", "href": f"/companies/{c.id}"} for c in search_companies(db, q, 6)]
-    out += [{"type": t, "title": a, "detail": b, "href": h} for t, a, b, h in (*sectors, *indicators, *fx) if f in fold(a) or f in b.lower()][:7]
+    out += [{"type": t, "title": tr(a), "detail": tr(b), "href": h} for t, a, b, h in (*sectors, *indicators, *fx) if f in fold(a) or f in fold(tr(a)) or f in b.lower()][:7]
     reports = db.scalars(select(Report).where(Report.user_id == user.id).order_by(Report.created_at.desc()).limit(200))
-    out += [{"type": "report", "title": r.title, "detail": "Your report", "href": f"/reports/{r.id}"} for r in reports if f in fold(r.title)][:4]
+    out += [{"type": "report", "title": r.title, "detail": tr("Your report"), "href": f"/reports/{r.id}"} for r in reports if f in fold(r.title)][:4]
     return out

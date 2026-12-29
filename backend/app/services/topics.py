@@ -6,9 +6,11 @@ general economic channel, never as a verified consequence of one announcement.
 import re
 from dataclasses import dataclass
 
+from ..i18n import Translated
+
 
 @dataclass(frozen=True)
-class Topic:
+class Topic(Translated):
     label: str
     keywords: str  # regular expression, English and French
     why: str

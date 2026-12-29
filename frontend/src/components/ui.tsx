@@ -4,12 +4,13 @@ import { X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { tr } from "@/lib/i18n";
 
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" ");
 
 type Variant = "primary" | "secondary" | "quiet" | "danger";
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-action text-action-ink hover:opacity-90",
+  primary: "bg-action text-action-ink hover:brightness-90",
   secondary: "border border-line-strong bg-surface text-ink hover:bg-sunken",
   quiet: "text-ink hover:bg-sunken",
   danger: "border border-line-strong bg-surface text-down hover:bg-down-wash",
@@ -20,7 +21,7 @@ const button = (variant: Variant, size: "sm" | "md") =>
 export function Button({ variant = "secondary", size = "md", busy, className, children, ...rest }: ComponentProps<"button"> & { variant?: Variant; size?: "sm" | "md"; busy?: boolean }) {
   return (
     <button type="button" {...rest} disabled={rest.disabled || busy} aria-busy={busy || undefined} className={cx(button(variant, size), className)}>
-      {busy ? "Working…" : children}
+      {busy ? tr("Working…") : children}
     </button>
   );
 }
@@ -50,20 +51,20 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 
 export function PageHeader({ title, children, actions }: { title: ReactNode; children?: ReactNode; actions?: ReactNode }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-      <div className="min-w-0">
-        <h1 className="text-[26px] leading-8">{title}</h1>
-        {children && <div className="mt-1.5 max-w-2xl text-muted">{children}</div>}
+    <header className="mb-7 flex flex-wrap items-start justify-between gap-x-10 gap-y-4 lg:flex-nowrap">
+      <div className="min-w-0 shrink grow basis-72">
+        <h1 className="text-[30px] leading-9">{title}</h1>
+        {children && <div className="mt-1.5 max-w-2xl leading-6 text-muted">{children}</div>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap gap-2 pt-0.5 lg:shrink-0">{actions}</div>}
     </header>
   );
 }
 
 export function Section({ title, aside, children, className }: { title: string; aside?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={className}>
-      <div className="mb-3 flex min-h-8 items-end justify-between gap-4 border-b border-line-strong pb-2">
+    <section className={cx("min-w-0", className)}>
+      <div className="mb-2 flex min-h-8 items-baseline justify-between gap-4 border-t-2 border-ink pt-2.5">
         <h2 className="text-[17px] leading-6">{title}</h2>
         {aside && <div className="text-[13px] text-muted">{aside}</div>}
       </div>
@@ -79,7 +80,7 @@ export function Panel({ className, ...rest }: ComponentProps<"div">) {
 export function Skeleton({ rows = 5, className }: { rows?: number; className?: string }) {
   return (
     <div role="status" className={cx("space-y-3 py-1", className)}>
-      <span className="sr-only">Loading</span>
+      <span className="sr-only">{tr("Loading")}</span>
       {Array.from({ length: rows }, (_, i) => <div key={i} className="h-4 animate-pulse rounded-sm bg-sunken" style={{ width: `${92 - ((i * 17) % 40)}%` }} />)}
     </div>
   );
@@ -87,8 +88,8 @@ export function Skeleton({ rows = 5, className }: { rows?: number; className?: s
 
 export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="rounded border border-dashed border-line-strong px-6 py-8">
-      <p className="font-medium">{title}</p>
+    <div className="rounded bg-sunken px-6 py-7">
+      <p className="text-base font-semibold">{title}</p>
       {children && <div className="mt-1 max-w-prose text-muted">{children}</div>}
       {action && <div className="mt-4 flex flex-wrap gap-2">{action}</div>}
     </div>
@@ -99,7 +100,7 @@ export function ErrorNote({ error, retry }: { error: { message: string } | strin
   return (
     <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded border border-down/40 bg-down-wash px-4 py-3">
       <p>{typeof error === "string" ? error : error.message}</p>
-      {retry && <Button size="sm" onClick={retry}>Try again</Button>}
+      {retry && <Button size="sm" onClick={retry}>{tr("Try again")}</Button>}
     </div>
   );
 }
@@ -112,7 +113,7 @@ export function Load<T>({ q, rows, children }: { q: { data?: T; error: { message
 }
 
 export function Note({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "warn" }) {
-  return <div className={cx("rounded border-l-2 px-4 py-2.5 text-[13px] leading-5", tone === "warn" ? "border-warn bg-warn-wash" : "border-line-strong bg-sunken")}>{children}</div>;
+  return <div className={cx("rounded px-4 py-3 text-[13px] leading-5", tone === "warn" ? "bg-warn-wash" : "bg-sunken")}>{children}</div>;
 }
 
 export function Tag({ children, tone = "neutral" }: { children: ReactNode; tone?: "neutral" | "warn" | "down" | "accent" }) {
@@ -131,7 +132,7 @@ export function Term({ children, help }: { children: ReactNode; help: string }) 
   return (
     <>
       <span tabIndex={0} aria-describedby={pos ? id : undefined} onMouseEnter={show} onFocus={show} onClick={show} onMouseLeave={() => setPos(null)} onBlur={() => setPos(null)}
-        className="cursor-help underline decoration-line-strong decoration-dotted underline-offset-4">{children}</span>
+        className="cursor-help underline decoration-line decoration-1 underline-offset-4 hover:decoration-accent">{children}</span>
       {pos && <span id={id} role="tooltip" style={{ left: Math.max(8, pos.x), top: pos.y }} className="fixed z-50 w-64 rounded border border-line bg-surface p-3 text-left text-[13px] leading-5 font-normal whitespace-normal text-ink shadow-pop">{help}</span>}
     </>
   );
@@ -161,10 +162,10 @@ export function Tabs({ tabs, value, onChange, label }: { tabs: { id: string; lab
     (e.currentTarget.parentElement?.children[next] as HTMLElement)?.focus();
   };
   return (
-    <div role="tablist" aria-label={label} className="mb-6 flex gap-6 overflow-x-auto border-b border-line">
+    <div role="tablist" aria-label={label} className="mb-8 flex gap-7 overflow-x-auto border-b border-line">
       {tabs.map((t, i) => (
         <button key={t.id} type="button" role="tab" aria-selected={t.id === value} tabIndex={t.id === value ? 0 : -1} onClick={() => onChange(t.id)} onKeyDown={(e) => move(e, i)}
-          className={cx("-mb-px border-b-2 pt-1 pb-2.5 whitespace-nowrap -outline-offset-2", t.id === value ? "border-accent font-medium" : "border-transparent text-muted hover:text-ink")}>
+          className={cx("-mb-px border-b-[3px] pt-1 pb-2.5 whitespace-nowrap -outline-offset-2", t.id === value ? "border-accent font-semibold" : "border-transparent text-muted hover:text-ink")}>
           {t.label}
         </button>
       ))}
@@ -177,13 +178,13 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
     <div role="group" aria-label={label} className="inline-flex rounded border border-line-strong bg-surface p-0.5">
       {options.map((o) => (
         <button key={o.id} type="button" aria-pressed={o.id === value} onClick={() => onChange(o.id)}
-          className={cx("h-7 rounded-sm px-2.5 text-[13px]", o.id === value ? "bg-sunken font-medium" : "text-muted hover:text-ink")}>{o.label}</button>
+          className={cx("h-7 rounded-sm px-2.5 text-[13px]", o.id === value ? "bg-ink font-medium text-bg" : "text-muted hover:text-ink")}>{o.label}</button>
       ))}
     </div>
   );
 }
 
-export function Dialog({ title, open, onClose, children }: { title: string; open: boolean; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, open, onClose, wide, children }: { title: string; open: boolean; wide?: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -192,12 +193,12 @@ export function Dialog({ title, open, onClose, children }: { title: string; open
   }, [open]);
   return (
     <dialog ref={ref} onClose={onClose} onClick={(e) => e.target === ref.current && onClose()} aria-label={title}
-      className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded border border-line bg-surface p-0 text-ink shadow-pop backdrop:bg-black/40">
+      className={cx("m-auto rounded border border-line bg-surface p-0 text-ink shadow-pop backdrop:bg-black/40", wide ? "w-[min(52rem,calc(100vw-2rem))]" : "w-[min(34rem,calc(100vw-2rem))]")}>
       {open && (
         <div className="p-6">
           <div className="mb-5 flex items-start justify-between gap-4">
             <h2 className="text-lg">{title}</h2>
-            <button type="button" onClick={onClose} aria-label="Close" className="-m-1 rounded p-1 text-muted hover:bg-sunken hover:text-ink"><X size={18} /></button>
+            <button type="button" onClick={onClose} aria-label={tr("Close")} className="-m-1 rounded p-1 text-muted hover:bg-sunken hover:text-ink"><X size={18} /></button>
           </div>
           {children}
         </div>

@@ -11,19 +11,19 @@ from ..providers.macro import AREAS, UEMOA
 SECTOR_WORDS = {
     "Automotive & EV": r"electric vehicles?|\bevs?\b|automotive|automobile|\bcars?\b|carmaker|vehicules? electriques?",
     "Semiconductors": r"semiconductor|\bchips?\b|\bgpus?\b|artificial intelligence|\bai\b|intelligence artificielle",
-    "Technology": r"software|technolog|\bcloud\b|artificial intelligence|\bai\b|intelligence artificielle",
-    "Internet & media": r"internet|social media|streaming|advertising",
-    "Commerce & retail": r"e-?commerce|retail|commerce de detail",
-    "Banking": r"\bbank|\bbanque|financial services",
+    "Technology": r"software|logiciel|technolog|\bcloud\b|artificial intelligence|\bai\b|intelligence artificielle",
+    "Internet & media": r"internet|social media|reseaux sociaux|streaming|advertising|publicite",
+    "Commerce & retail": r"e-?commerce|retail|commerce de detail|grande distribution",
+    "Banking": r"\bbank|\bbanque|bancaire|financial services|services financiers",
     "Payments": r"fintech|payment|card network|paiement",
     "Renewable energy": r"renewable|solar|wind power|clean energy|energies? renouvelables?|solaire",
-    "Oil & gas": r"\boil\b|petrol|natural gas|\bgas\b",
-    "Healthcare": r"health|pharma|\bdrugs?\b|sante",
-    "Consumer staples": r"beverage|food|consumer staples|consumer goods",
-    "Industrials": r"industrials?|aerospace|machinery|logistics",
-    "Telecom": r"telecom|mobile operator|telecommunication",
-    "Agriculture": r"agricultur|agribusiness|palm oil|rubber|cocoa|cacao",
-    "Utilities": r"utilities|electricity distribution|water distribution",
+    "Oil & gas": r"\boil\b|petrol|natural gas|\bgas\b|\bgaz\b",
+    "Healthcare": r"health|pharma|\bdrugs?\b|\bsante\b|medicament",
+    "Consumer staples": r"beverage|food|consumer staples|consumer goods|agroalimentaire|boissons|biens de consommation",
+    "Industrials": r"industrials?|aerospace|machinery|logistics|\bindustriel|aeronautique|logistique",
+    "Telecom": r"telecom|operateurs? mobiles?|mobile operator|telecommunication",
+    "Agriculture": r"agricultur|agribusiness|palm oil|rubber|cocoa|cacao|agricole|huile de palme|caoutchouc|hevea",
+    "Utilities": r"utilities|electricity distribution|water distribution|services publics|distribution d.(eau|electricite)",
 }
 INDICATOR_WORDS = {
     "inflation": r"inflation|consumer prices?|prix",
@@ -31,12 +31,12 @@ INDICATOR_WORDS = {
     "gdp": r"\bgdp\b|\bpib\b|size of the economy",
     "current_account": r"current account|compte courant",
     "fdi": r"foreign (direct )?investment|\bfdi\b|\bide\b",
-    "trade": r"trade openness|exports|imports",
-    "private_credit": r"private credit|bank credit|lending to",
+    "trade": r"trade openness|exports|imports|exportations|importations|commerce exterieur",
+    "private_credit": r"credit prive|credit au secteur prive|private credit|bank credit|lending to",
     "lending_rate": r"lending rate|interest rates?|taux",
     "unemployment": r"unemployment|jobless|chomage",
     "internet_users": r"internet (users|penetration)",
-    "electricity_access": r"access to electricity|electrification",
+    "electricity_access": r"acces a l.electricite|access to electricity|electrification",
     "renewables": r"renewable share",
     "population": r"population",
 }
@@ -49,7 +49,9 @@ GROUPS = {
 }
 ALIASES = {"ivory coast": "CIV", "cote d'ivoire": "CIV", "usa": "USA", "u.s.": "USA", "united states": "USA",
            "american": "USA", "uk": "GBR", "britain": "GBR", "chinese": "CHN", "beninese": "BEN", "global": "WLD",
-           "worldwide": "WLD", "etats-unis": "USA", "allemagne": "DEU", "chine": "CHN"}
+           "worldwide": "WLD", "etats-unis": "USA", "allemagne": "DEU", "chine": "CHN", "royaume-uni": "GBR", "japon": "JPN", "bresil": "BRA", "inde": "IND",
+                   "maroc": "MAR", "egypte": "EGY",
+           "afrique du sud": "ZAF", "guinee-bissau": "GNB", "mondial": "WLD", "monde": "WLD"}
 _SUFFIX = re.compile(r"\b(inc|corp|corporation|co|company|ltd|limited|plc|se|nv|n v|sa|holding|holdings|group|de|com|"
                      r"platforms|motors|the|international|adr|cl a|new)\b|\([^)]*\)|/[a-z]+/?|[.,&]")
 

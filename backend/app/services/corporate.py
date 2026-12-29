@@ -10,16 +10,17 @@ from statistics import mean, median, stdev
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from ..i18n import Labels, tr
 from ..models import LedgerEntry, Organization
 
-CATEGORIES = {
+CATEGORIES = Labels({
     "revenue": "Revenue",
     "cost_of_sales": "Cost of sales",
     "operating_expense": "Operating expenses",
     "financial_cost": "Financial costs",
     "tax": "Taxes",
     "cash_balance": "Closing cash balance",
-}
+})
 COSTS = ("cost_of_sales", "operating_expense", "financial_cost", "tax")
 
 
@@ -34,7 +35,7 @@ def quarter_of(d: date, fiscal_start: int) -> tuple[int, int]:
 
 
 def quarter_label(q: tuple[int, int]) -> str:
-    return f"Q{q[1]} {q[0]}"
+    return tr("Q{0} {1}", q[1], str(q[0]))
 
 
 class Ledger:
@@ -113,7 +114,7 @@ def variance(l: Ledger, category: str, by: str = "account") -> dict | None:
         g: dict[str, float] = defaultdict(float)
         for r in l.actual:
             if r.category == category and r.period in months:
-                g[(r.account if by == "account" else r.activity) or "Not specified"] += r.amount
+                g[(r.account if by == "account" else r.activity) or tr("Not specified")] += r.amount
         return g
 
     a, b = group(m0), group(m1)
@@ -170,7 +171,7 @@ def budget_execution(l: Ledger) -> dict | None:
     for key in ("revenue", "cost_of_sales", "operating_expense", "operating_income"):
         a, b = actual[key], budget[key]
         cost = key in COSTS
-        rows.append({"key": key, "label": CATEGORIES.get(key, "Operating income"), "actual": a, "budget": b,
+        rows.append({"key": key, "label": CATEGORIES.get(key, tr("Operating income")), "actual": a, "budget": b,
                      "gap": round(a - b, 2), "execution": round(a / b * 100, 1) if b > 0 else None,
                      "favourable": a <= b if cost else a >= b})
     return {"from": months[0].isoformat(), "to": months[-1].isoformat(), "rows": rows, "currency": l.org.currency}
@@ -214,9 +215,9 @@ def forecast(l: Ledger, horizon: int = 6) -> dict | None:
                      "value": round(max(0, ym + slope * (len(xs) - 1 + i - xm)), 2),
                      "low": round(max(0, ym + slope * (len(xs) - 1 + i - xm) - spread), 2),
                      "high": round(max(0, ym + slope * (len(xs) - 1 + i - xm) + spread), 2)} for i in range(1, horizon + 1)]
-    return {"series": out, "basis": f"Linear trend over {len(months)} months",
-            "assumptions": ["Recent trends continue unchanged; seasonality is not modelled.",
-                            "The band covers about 80% of past monthly deviations, not all possible outcomes."]}
+    return {"series": out, "basis": tr("Linear trend over {0} months", len(months)),
+            "assumptions": [tr("Recent trends continue unchanged; seasonality is not modelled."),
+                            tr("The band covers about 80% of past monthly deviations, not all possible outcomes.")]}
 
 
 def scenario(l: Ledger, revenue_change: float, opex_change: float = 0, months: int = 6) -> dict | None:
@@ -245,11 +246,11 @@ def scenario(l: Ledger, revenue_change: float, opex_change: float = 0, months: i
         "opening_cash": opening, "opening_month": list(cash)[-1].isoformat() if cash else None,
         "base_monthly": {k: round(v, 2) for k, v in b.items()}, "scenario_monthly": {k: round(v, 2) for k, v in s.items()},
         "path": path, "impact": round((s["net"] - b["net"]) * months, 2), "runway_months": runway,
-        "basis": f"Average of {base[0]:%b %Y} to {base[-1]:%b %Y}",
+        "basis": tr("Average of {0:%b %Y} to {1:%b %Y}", base[0], base[-1]),
         "assumptions": [
-            "Cost of sales moves in proportion to revenue.",
-            "Operating expenses stay fixed unless you change them; financial costs and taxes are unchanged.",
-            "Income is assumed to be collected, and costs paid, in the month they are recorded.",
-            *([] if cash else ["No cash balance has been imported, so the path starts from zero and shows the change only."]),
+            tr("Cost of sales moves in proportion to revenue."),
+            tr("Operating expenses stay fixed unless you change them; financial costs and taxes are unchanged."),
+            tr("Income is assumed to be collected, and costs paid, in the month they are recorded."),
+            *([] if cash else [tr("No cash balance has been imported, so the path starts from zero and shows the change only.")]),
         ],
     }

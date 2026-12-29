@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..ai.llm import LLMError, get_llm
 from ..config import get_settings
+from ..i18n import fmt, language, tr
 from ..models import Company, NewsItem, Observation
 from ..providers.macro import AREAS, WB_BY_KEY
 from . import fundamentals, lookup
@@ -53,8 +54,8 @@ def _fmt(value: float, unit: str) -> str:
     if unit == "USD":
         return money(value, "USD")
     if unit == "people":
-        return f"{value / 1e6:,.1f}m"
-    return f"{value:,.1f}%" if unit.startswith("%") else f"{value:,.2f} {unit}"
+        return tr("{0:,.1f}m", value / 1e6)
+    return tr("{0:,.1f}%", value) if unit.startswith("%") else f"{fmt(value, ',.2f')} {unit}"
 
 
 def latest_observations(db: Session, areas: list[str], indicators: list[str]) -> dict[tuple[str, str], Observation]:
@@ -68,13 +69,13 @@ def latest_observations(db: Session, areas: list[str], indicators: list[str]) ->
 
 
 def build(db: Session, question: str, step: Callable[[str], None]) -> tuple[dict, str]:
-    step("Interpreting the question")
+    step(tr("Interpreting the question"))
     plan = make_plan(db, question)
     llm = get_llm()
     src = Sources()
     body: dict[str, list[dict]] = {k: [] for k, _ in SECTIONS}
 
-    step("Collecting company statements")
+    step(tr("Collecting company statements"))
     chosen = [db.get(Company, i) for i in plan["companies"]]
     peers = list(db.scalars(select(Company).where(Company.sector.in_(plan["sectors"])))) if plan["sectors"] else []
     # Fictional demo companies must never enter real research.
@@ -91,12 +92,12 @@ def build(db: Session, question: str, step: Callable[[str], None]) -> tuple[dict
                 elsewhere = [c.name for c in covered if c not in local]
                 covered = local
 
-    step("Collecting economic indicators")
+    step(tr("Collecting economic indicators"))
     obs = latest_observations(db, plan["areas"], plan["indicators"]) if plan["areas"] else {}
     if not covered and not obs and not llm:
         raise ResearchError(
-            "The connected sources hold nothing on this question. Name a covered company, sector or country, "
-            "or configure an AI key to add web research.")
+            tr("The connected sources hold nothing on this question. Name a covered company, sector or country, or "
+               "configure an AI key to add web research."))
 
     _companies(body, src, covered, listed, db)
     _economy(body, src, plan, obs, db)
@@ -105,43 +106,43 @@ def build(db: Session, question: str, step: Callable[[str], None]) -> tuple[dict
     _recommend(body, covered, listed, plan)
     if elsewhere and not covered:
         body["competition"].append(claims(claim(
-            "gap", "Competitive positions could not be compared: no company based in these economies has connected statements. "
-            f"Covered companies from elsewhere, such as {', '.join(elsewhere[:3])}, were left out because they do not represent this market.")))
+            "gap", tr("Competitive positions could not be compared: no company based in these economies has connected "
+                      "statements. Covered companies from elsewhere, such as {0}, were left out because they do not "
+                      "represent this market.", ", ".join(elsewhere[:3])))))
     _summary(body, covered, obs, plan)
-    engine = "Rule-based analysis of stored data"
+    engine = tr("Rule-based analysis of stored data")
 
     if llm:
         try:
             _enrich(llm, question, body, src, step)
-            engine = f"{llm.model} with web research"
+            engine = tr("{0} with web research", llm.model)
         except LLMError as exc:
-            body["scope"].append(claims(claim("gap", f"AI web research could not be completed: {exc} "
-                                              "This report relies on stored data only.")))
+            body["scope"].append(claims(claim("gap", tr("AI web research could not be completed: {0} This report relies on stored data only.", exc))))
     content = {
-        "title": question[:1].upper() + question[1:], "subtitle": "Market research report",
-        "period": f"Evidence available on {date.today():%d %B %Y}", "generated_on": date.today().isoformat(),
-        "sections": [{"id": k, "title": t, "blocks": body[k]} for k, t in SECTIONS if body[k]],
-        "sources": src.items,
-        "disclaimer": "Research material, not investment advice. Past performance does not guarantee future returns.",
+        "title": question[:1].upper() + question[1:], "subtitle": tr("Market research report"),
+        "period": tr("Evidence available on {0:%d %B %Y}", date.today()), "generated_on": date.today().isoformat(),
+        "sections": [{"id": k, "title": tr(t), "blocks": body[k]} for k, t in SECTIONS if body[k]],
+        "sources": src.items, "language": language(),
+        "disclaimer": tr("Research material, not investment advice. Past performance does not guarantee future returns."),
     }
     return content, engine
 
 
 def _companies(body, src: Sources, covered: list[Company], listed: list[Company], db: Session) -> None:
     if listed:
-        ids = [src.add(c.source, f"{c.exchange} listing directory", c.source_url, quality="directory") for c in listed]
-        body["participants"].append(table("Listed companies without connected financials", ["Company", "Exchange", "Country", "Activity"],
-                                          [[c.name, c.exchange, c.country, c.industry] for c in listed], *ids,
-                                          note="Listing details only. Confirm figures with the exchange or issuer."))
+        ids = [src.add(c.source, tr("{0} listing directory", c.exchange), c.source_url, quality="directory") for c in listed]
+        body["participants"].append(table(tr("Listed companies without connected financials"), [tr("Company"), tr("Exchange"), tr("Country"), tr("Activity")],
+                                          [[c.name, c.exchange, tr(c.country), tr(c.industry)] for c in listed], *ids,
+                                          note=tr("Listing details only. Confirm figures with the exchange or issuer.")))
     if not covered:
-        body["size"].append(claims(claim("gap", "No company statements are connected for this market.")))
+        body["size"].append(claims(claim("gap", tr("No company statements are connected for this market."))))
         return
     ids = {c.id: src.company(c) for c in covered}
     everyone = list(ids.values())
     same = [c for c in covered if c.snapshot["currency"] == "USD" and "revenue" in c.snapshot["values"]]
     body["participants"].insert(0, table(
-        "Companies in this study", ["Company", "Country", "Revenue", "Growth", "Net margin", "Period end"],
-        [[f"{c.name} ({c.ticker})", c.country, money(c.snapshot["values"].get("revenue"), c.snapshot["currency"]),
+        tr("Companies in this study"), [tr("Company"), tr("Country"), tr("Revenue"), tr("Growth"), tr("Net margin"), tr("Period end")],
+        [[f"{c.name} ({c.ticker})", tr(c.country), money(c.snapshot["values"].get("revenue"), c.snapshot["currency"]),
           fmt_ratio("revenue_growth", c.snapshot["ratios"].get("revenue_growth")),
           fmt_ratio("net_margin", c.snapshot["ratios"].get("net_margin")), c.snapshot["period_end"]] for c in covered], *everyone))
 
@@ -149,11 +150,11 @@ def _companies(body, src: Sources, covered: list[Company], listed: list[Company]
         total = sum(c.snapshot["values"]["revenue"] for c in same)
         lead = max(same, key=lambda c: c.snapshot["values"]["revenue"])
         body["size"].append(claims(
-            claim("calculation", f"The {len(same)} covered companies reporting in US dollars generated combined revenue of "
-                  f"{money(total, 'USD')}. {lead.name} accounts for {lead.snapshot['values']['revenue'] / total:.0%} of it.",
+            claim("calculation", tr("The {0} covered companies reporting in US dollars generated combined revenue of {1}. {2} accounts "
+                                    "for {3:.0%} of it.", len(same), money(total, "USD"), lead.name, lead.snapshot["values"]["revenue"] / total),
                   *(ids[c.id] for c in same)),
-            claim("gap", "This is the size of the covered group, not of the whole market. Private companies, "
-                  "uncovered issuers and revenue from other activities are not separated.")))
+            claim("gap", tr("This is the size of the covered group, not of the whole market. Private companies, uncovered issuers "
+                            "and revenue from other activities are not separated."))))
 
     lines = []
     for c in same[:4]:
@@ -162,26 +163,26 @@ def _companies(body, src: Sources, covered: list[Company], listed: list[Company]
         if len(pts) > 1:
             lines.append({"name": c.ticker, "points": pts})
     if lines:
-        body["history"].append(chart("Annual revenue", "line", "USD bn", lines, *(ids[c.id] for c in same[:4]),
-                                     note="Fiscal years as filed; year-ends differ between companies."))
+        body["history"].append(chart(tr("Annual revenue"), "line", tr("USD bn"), lines, *(ids[c.id] for c in same[:4]),
+                                     note=tr("Fiscal years as filed; year-ends differ between companies.")))
     cagr = [(c, c.snapshot["ratios"]["revenue_cagr_3y"]) for c in covered if "revenue_cagr_3y" in c.snapshot["ratios"]]
     if cagr:
         best, worst = max(cagr, key=lambda x: x[1]), min(cagr, key=lambda x: x[1])
         body["history"].append(claims(claim(
-            "calculation", f"Over three fiscal years, {best[0].name} grew revenue by {best[1]:.1f}% a year"
-            + (f", against {worst[1]:.1f}% for {worst[0].name}." if worst[0] is not best[0] else "."),
+            "calculation", tr("Over three fiscal years, {0} grew revenue by {1:.1f}% a year", best[0].name, best[1])
+            + (tr(", against {0:.1f}% for {1}.", worst[1], worst[0].name) if worst[0] is not best[0] else "."),
             ids[best[0].id], ids[worst[0].id])))
 
     growth = [(c, c.snapshot["ratios"]["revenue_growth"]) for c in covered if "revenue_growth" in c.snapshot["ratios"]]
     if growth:
         rising = [c for c, g in growth if g > 0]
         body["trends"].append(claims(
-            *([claim("calculation", f"{len(rising)} of {len(growth)} companies increased revenue year on year; "
-                     f"the median change is {median(g for _, g in growth):+.1f}%.", *(ids[c.id] for c, _ in growth))] if len(growth) > 1 else []),
-            *(claim("fact", f"{c.name}: revenue {g:+.1f}% year on year ({c.snapshot['basis'].lower()} to {c.snapshot['period_end']}).",
+            *([claim("calculation", tr("{0} of {1} companies increased revenue year on year; the median change is {2:+.1f}%.",
+                    len(rising), len(growth), median((g for _, g in growth))), *(ids[c.id] for c, _ in growth))] if len(growth) > 1 else []),
+            *(claim("fact", tr("{0}: revenue {1:+.1f}% year on year ({2} to {3}).", c.name, g, tr(c.snapshot["basis"]).lower(), c.snapshot["period_end"]),
                     ids[c.id]) for c, g in sorted(growth, key=lambda x: -abs(x[1]))[:3])))
-        body["trends"].append(chart("Revenue growth, year on year", "bar", "%", [
-            {"name": "Growth", "points": [[c.ticker, round(g, 1)] for c, g in sorted(growth, key=lambda x: -x[1])]}],
+        body["trends"].append(chart(tr("Revenue growth, year on year"), "bar", "%", [
+            {"name": tr("Growth"), "points": [[c.ticker, round(g, 1)] for c, g in sorted(growth, key=lambda x: -x[1])]}],
             *(ids[c.id] for c, _ in growth)))
 
     body["competition"].append(comparison_table(covered[:5], src))
@@ -189,23 +190,23 @@ def _companies(body, src: Sources, covered: list[Company], listed: list[Company]
     if len(margin) > 1:
         hi, lo = max(margin, key=lambda x: x[1]), min(margin, key=lambda x: x[1])
         body["competition"].append(claims(
-            claim("calculation", f"Operating margins range from {lo[1]:.1f}% ({lo[0].name}) to {hi[1]:.1f}% ({hi[0].name}).",
+            claim("calculation", tr("Operating margins range from {0:.1f}% ({1}) to {2:.1f}% ({3}).", lo[1], lo[0].name, hi[1], hi[0].name),
                   ids[lo[0].id], ids[hi[0].id]),
-            claim("interpretation", f"A gap of {hi[1] - lo[1]:.0f} points suggests marked differences in pricing power, "
-                  "scale or product mix. The filings should be read to establish which.", ids[lo[0].id], ids[hi[0].id])))
+            claim("interpretation", tr("A gap of {0:.0f} points suggests marked differences in pricing power, scale or product mix. The "
+                                       "filings should be read to establish which.", hi[1] - lo[1]), ids[lo[0].id], ids[hi[0].id])))
 
     strong = [c for c, g in growth if g > 10 and c.snapshot["ratios"].get("net_margin", -1) > 0]
     body["opportunities"].append(claims(*(claim(
-        "interpretation", f"{c.name} combines growth of {c.snapshot['ratios']['revenue_growth']:.1f}% with a net margin of "
-        f"{c.snapshot['ratios']['net_margin']:.1f}%, which merits closer study.", ids[c.id]) for c in strong[:4])) if strong else claims(
-        claim("interpretation", f"{covered[0].name if len(covered) == 1 else 'No covered company'} "
-              f"{'does not combine' if len(covered) == 1 else 'combines'} growth above 10% with positive net income. "
-              "Any opportunity depends on turnaround, valuation or segments not visible in group accounts.", *everyone)))
+        "interpretation", tr("{0} combines growth of {1:.1f}% with a net margin of {2:.1f}%, which merits closer study.",
+                c.name, c.snapshot["ratios"]["revenue_growth"], c.snapshot["ratios"]["net_margin"]), ids[c.id]) for c in strong[:4])) if strong else claims(
+        claim("interpretation", tr("{0} {1} growth above 10% with positive net income. Any opportunity depends on turnaround, valuation "
+                                   "or segments not visible in group accounts.", covered[0].name if len(covered) == 1 else "No covered company",
+                                           "does not combine" if len(covered) == 1 else "combines"), *everyone)))
     old = [c for c in covered if fundamentals.is_stale(c)]
     if old:
         body["risks"].append(claims(*(claim(
-            "gap", f"{c.name}: the latest figures held end on {c.snapshot['period_end']}. More recent statements are missing.", ids[c.id]) for c in old)))
-    risks = [claim("calculation", f"{c.name}: {r['title'].lower()}. {r['detail']} Rule: {r['rule'].lower()}.", ids[c.id])
+            "gap", tr("{0}: the latest figures held end on {1}. More recent statements are missing.", c.name, c.snapshot["period_end"]), ids[c.id]) for c in old)))
+    risks = [claim("calculation", tr("{0}: {1}. {2} Rule: {3}.", c.name, r["title"].lower(), r["detail"], r["rule"].lower()), ids[c.id])
              for c in covered for r in fundamentals.risk_indicators(c)[:3]]
     if risks:
         body["risks"].append(claims(*risks[:10]))
@@ -216,12 +217,12 @@ def _companies(body, src: Sources, covered: list[Company], listed: list[Company]
         if v and g > -50:
             rows.append([c.name, *(money(v * (1 + r / 100) ** 3, c.snapshot["currency"]) for r in (g - 5, g, g + 5))])
     if rows:
-        body["scenarios"].append(table("Revenue in three years under three growth paths",
-                                       ["Company", "Trend less 5 points", "Trend continues", "Trend plus 5 points"], rows,
+        body["scenarios"].append(table(tr("Revenue in three years under three growth paths"),
+                                       [tr("Company"), tr("Trend less 5 points"), tr("Trend continues"), tr("Trend plus 5 points")], rows,
                                        *(ids[c.id] for c, _ in cagr[:4])))
         body["scenarios"].append(claims(claim(
-            "projection", "These paths extend the last three-year growth rate, shifted by five points either way. "
-            "They are arithmetic illustrations and do not account for competition, regulation or demand shocks.")))
+            "projection", tr("These paths extend the last three-year growth rate, shifted by five points either way. They are "
+                             "arithmetic illustrations and do not account for competition, regulation or demand shocks."))))
 
 
 def _economy(body, src: Sources, plan, obs, db: Session) -> None:
@@ -233,20 +234,20 @@ def _economy(body, src: Sources, plan, obs, db: Session) -> None:
 
     def cell(a, k):
         o = obs.get((a, k))
-        return f"{_fmt(o.value, WB_BY_KEY[k].unit)} ({o.period.year})" if o else "n/a"
+        return f"{_fmt(o.value, WB_BY_KEY[k].unit)} ({o.period.year})" if o else tr("n/a")
 
     for part in range(0, len(keys), 4):
         some = keys[part:part + 4]
-        body["overview"].append(table("Economic context" if not part else "Economic context, continued",
-                                      ["Economy", *(WB_BY_KEY[k].label for k in some)],
-                                      [[AREAS[a], *(cell(a, k) for k in some)] for a in areas], *(ids[k] for k in some),
-                                      note="Latest year available for each figure, shown in brackets."))
+        body["overview"].append(table(tr("Economic context") if not part else tr("Economic context, continued"),
+                                      [tr("Economy"), *(WB_BY_KEY[k].label for k in some)],
+                                      [[tr(AREAS[a]), *(cell(a, k) for k in some)] for a in areas], *(ids[k] for k in some),
+                                      note=tr("Latest year available for each figure, shown in brackets.")))
     single = [a for a in areas if a not in ("SSF", "WLD", "EMU")]
     gdps = [obs[(a, "gdp")] for a in single if (a, "gdp") in obs]
     if len(gdps) > 1:
         top = max(gdps, key=lambda o: o.value)
-        body["size"].append(claims(claim("calculation", f"The {len(gdps)} economies studied have a combined GDP of "
-                                         f"{money(sum(o.value for o in gdps), 'USD')}; {AREAS[top.area]} is the largest at {money(top.value, 'USD')}.",
+        body["size"].append(claims(claim("calculation", tr("The {0} economies studied have a combined GDP of {1}; {2} is the largest at {3}.",
+                len(gdps), money(sum((o.value for o in gdps)), "USD"), tr(AREAS[top.area]), money(top.value, "USD")),
                                          ids["gdp"])))
     for k in [k for k in keys if k not in ("gdp", "population")][:2]:
         lines = []
@@ -254,23 +255,24 @@ def _economy(body, src: Sources, plan, obs, db: Session) -> None:
             rows = list(db.scalars(select(Observation).where(Observation.area == a, Observation.indicator == k,
                                                              Observation.period >= date(2010, 1, 1)).order_by(Observation.period)))
             if len(rows) > 2:
-                lines.append({"name": AREAS[a], "points": [[o.period.isoformat(), round(o.value, 2)] for o in rows]})
+                lines.append({"name": tr(AREAS[a]), "points": [[o.period.isoformat(), round(o.value, 2)] for o in rows]})
         if lines:
             body["history"].append(chart(WB_BY_KEY[k].label, "line", WB_BY_KEY[k].unit, lines, ids[k]))
     growth = sorted((obs[(a, "gdp_growth")] for a in single if (a, "gdp_growth") in obs), key=lambda o: -o.value)
     if growth:
         g = growth[0]
-        body["opportunities"].append(claims(claim("interpretation", f"{AREAS[g.area]} shows the fastest growth of the group "
-                                                  f"at {g.value:.1f}% in {g.period.year}, a supportive backdrop for demand.", ids["gdp_growth"])))
+        body["opportunities"].append(claims(claim("interpretation",
+                tr("{0} shows the fastest growth of the group at {1:.1f}% in {2}, a supportive backdrop for demand.",
+                tr(AREAS[g.area]), g.value, g.period.year), ids["gdp_growth"])))
     risks = []
     for a in single:
         o = obs.get((a, "inflation"))
         if o and o.value > 10:
-            risks.append(claim("fact", f"{AREAS[a]} recorded inflation of {o.value:.1f}% in {o.period.year}, "
-                               "which weighs on purchasing power and financing costs.", ids["inflation"]))
+            risks.append(claim("fact", tr("{0} recorded inflation of {1:.1f}% in {2}, which weighs on purchasing power and financing costs.",
+                    tr(AREAS[a]), o.value, o.period.year), ids["inflation"]))
     old = [o for o in obs.values() if o.period.year < date.today().year - 3]
     if old:
-        risks.append(claim("gap", f"{len(old)} of the {len(obs)} indicators used are more than three years old; treat them as background."))
+        risks.append(claim("gap", tr("{0} of the {1} indicators used are more than three years old; treat them as background.", len(old), len(obs))))
     if risks:
         body["risks"].append(claims(*risks))
 
@@ -285,25 +287,25 @@ def _news(body, src: Sources, plan, db: Session) -> None:
     rows = db.scalars(select(NewsItem).order_by(NewsItem.published_at.desc()).limit(150))
     hits = [n for n in rows if set(n.topics) & topics and (not regional or n.region in ("UEMOA", "World"))][:4]
     if hits:
-        body["trends"].append(claims(*(claim("fact", f"{n.source}, {n.published_at:%d %b %Y}: {n.title}",
+        body["trends"].append(claims(*(claim("fact", tr("{0}, {1:%d %b %Y}: {2}", tr(n.source), n.published_at, n.title),
                                              src.add(n.source, n.title, n.url, n.published_at)) for n in hits)))
 
 
 def _scope(body, question, plan, covered, listed, obs) -> None:
     used = []
     if covered:
-        used.append(f"financial statements of {len(covered)} {'company' if len(covered) == 1 else 'companies'}")
+        used.append(tr("financial statements of {0} {1}", len(covered), tr("company" if len(covered) == 1 else "companies")))
     if listed:
-        used.append(f"listing details of {len(listed)} {'company' if len(listed) == 1 else 'companies'}")
+        used.append(tr("listing details of {0} {1}", len(listed), tr("company" if len(listed) == 1 else "companies")))
     if obs:
-        used.append(f"{len(obs)} economic observations for {len({a for a, _ in obs})} economies")
+        used.append(tr("{0} economic observations for {1} economies", len(obs), len({a for a, _ in obs})))
     body["scope"] += [
-        text(f"Question studied: {question}"),
-        text(f"Evidence: {', '.join(used) or 'no stored data matched'}. "
-             f"Sectors recognised: {', '.join(plan['sectors']) or 'none'}. "
-             f"Economies recognised: {', '.join(AREAS[a] for a in plan['areas']) or 'none'}."),
-        text("Each statement is labelled. A fact is reported by its source. A calculation is derived from sourced figures. "
-             "An interpretation is a judgement. A projection describes a possible future. A gap marks missing information."),
+        text(tr("Question studied: {0}", question)),
+        text(tr("Evidence: {0}. Sectors recognised: {1}. Economies recognised: {2}.", ", ".join(used) or tr("no stored data matched"),
+                ", ".join(tr(s) for s in plan["sectors"]) or tr("none"), ", ".join(tr(AREAS[a]) for a in plan["areas"]) or tr("none"))),
+        text(tr("Each statement is labelled. A fact is reported by its source. A calculation is derived from sourced "
+                "figures. An interpretation is a judgement. A projection describes a possible future. A gap marks "
+                "missing information.")),
     ]
 
 
@@ -312,14 +314,14 @@ def _recommend(body, covered, listed, plan) -> None:
     if covered:
         flagged = [c for c in covered if fundamentals.risk_indicators(c)]
         if flagged:
-            items.append(claim("interpretation", f"Read the latest filings of {', '.join(c.name for c in flagged[:3])} "
-                               "to understand the risk indicators raised in this report before taking a position."))
-        items.append(claim("interpretation", "Compare valuation at current prices; this study covers operating performance, not price."))
+            items.append(claim("interpretation", tr("Read the latest filings of {0} to understand the risk indicators raised in this report before taking "
+                                                    "a position.", ", ".join((c.name for c in flagged[:3])))))
+        items.append(claim("interpretation", tr("Compare valuation at current prices; this study covers operating performance, not price.")))
     if listed:
-        items.append(claim("interpretation", "Obtain annual reports for the listed companies without connected financials. "
-                           "They are likely to change the picture of the local market."))
+        items.append(claim("interpretation", tr("Obtain annual reports for the listed companies without connected financials. They are likely to "
+                                                "change the picture of the local market.")))
     if plan["areas"]:
-        items.append(claim("interpretation", "Complete these national averages with sector statistics from the central bank or national institute."))
+        items.append(claim("interpretation", tr("Complete these national averages with sector statistics from the central bank or national institute.")))
     if items:
         body["recommendations"].append(claims(*items))
 
@@ -333,10 +335,10 @@ def _summary(body, covered, obs, plan) -> None:
                 if item:
                     picks.append(item)
                     break
-    missing = [claim("gap", f"{name} is not covered by the connected sources, so no figure is shown for it.") for name in plan["unknown"]]
+    missing = [claim("gap", tr("{0} is not covered by the connected sources, so no figure is shown for it.", name)) for name in plan["unknown"]]
     if plan["areas"] and not covered and plan["sectors"]:
-        missing.append(claim("gap", "No local company accounts are connected. This study describes the economic setting, "
-                             "not the size or profitability of the sector."))
+        missing.append(claim("gap", tr("No local company accounts are connected. This study describes the economic setting, not the size or "
+                                       "profitability of the sector.")))
     body["summary"].append(claims(*missing, *picks[:5]))
 
 
@@ -366,21 +368,21 @@ def accept_claims(raw: list[dict], valid_ids: set[int]) -> list[dict]:
         ids = [i for i in c["sources"] if i in valid_ids]
         kind = c["kind"]
         if kind in ("fact", "calculation") and not ids:
-            out.append(claim("gap", f"Unverified, no source retained: {c['text']}"))
+            out.append(claim("gap", tr("Unverified, no source retained: {0}", c["text"])))
         else:
             out.append(claim(kind, c["text"], *ids))
     return out
 
 
 def _enrich(llm, question: str, body, src: Sources, step) -> None:
-    step("Researching the web")
+    step(tr("Researching the web"))
     notes, found = llm.research(RESEARCH_SYSTEM, (
         f"Research this question and write detailed notes: {question}\n"
         f"Today is {date.today():%d %B %Y}. Cover market size, growth, participants, competition, opportunities, risks and outlook. "
         "Give the page title and URL next to every figure."))
     for s in found[:40]:
         src.add(s["publisher"], s["title"], s["url"], s.get("date"), "web")
-    step("Writing and checking claims")
+    step(tr("Writing and checking claims"))
     listing = "\n".join(f"[{s['id']}] {s['publisher']}: {s['title']} {s['url']}" for s in src.items)
     stored = "\n".join(f"- ({i['kind']}) {i['text']} {i['sources']}" for blocks in body.values() for b in blocks
                        if b["type"] == "claims" for i in b["items"])
@@ -390,7 +392,8 @@ def _enrich(llm, question: str, body, src: Sources, step) -> None:
         "Write the report as claims grouped by section, three to six per section, each one or two sentences. "
         "Cite source numbers from the list for every fact and calculation, using only sources that support the claim. "
         "Use 'interpretation' for judgement, 'projection' for anything about the future and 'gap' for what is missing. "
-        "Do not repeat a stored finding outside the summary."), CLAIM_SCHEMA)
+        "Do not repeat a stored finding outside the summary. "
+        f"Write in {'French' if language() == 'fr' else 'English'}."), CLAIM_SCHEMA)
     valid = {s["id"] for s in src.items}
     for section in result["sections"]:
         block = claims(*accept_claims(section["claims"], valid))

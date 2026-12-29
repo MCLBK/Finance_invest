@@ -7,6 +7,7 @@ import { useSession } from "@/components/session";
 import { Button, ErrorNote, PageHeader } from "@/components/ui";
 import { api, query } from "@/lib/api";
 import type { Workspace } from "@/lib/types";
+import { tr } from "@/lib/i18n";
 
 export default function Join() {
   const token = useSearchParams().get("token") ?? "";
@@ -26,9 +27,9 @@ export default function Join() {
   };
   return (
     <div className="max-w-lg">
-      <PageHeader title="Join a workspace">You will join as {me.email}. The invitation must have been sent to this address.</PageHeader>
+      <PageHeader title={tr("Join a workspace")}>{tr("You will join as {0}. The invitation must have been sent to this address.", me.email)}</PageHeader>
       {error && <div className="mb-4"><ErrorNote error={error} /></div>}
-      <Button variant="primary" busy={busy} disabled={!token} onClick={accept}>Accept invitation</Button>
+      <Button variant="primary" busy={busy} disabled={!token} onClick={accept}>{tr("Accept invitation")}</Button>
     </div>
   );
 }

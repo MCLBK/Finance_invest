@@ -4,6 +4,7 @@ import io
 import random
 from datetime import date
 
+from ..i18n import tr
 from .corporate import add_months
 
 
@@ -24,16 +25,16 @@ def sample_ledger_csv() -> bytes:
         net = 0.0
 
         def row(category, account, activity, value, budget=None):
-            w.writerow([period.isoformat(), category, account, activity, "actual", round(value)])
+            w.writerow([period.isoformat(), tr(category), account, tr(activity), "actual", round(value)])
             if i >= 12 and budget:
-                w.writerow([period.isoformat(), category, account, activity, "budget", round(budget)])
+                w.writerow([period.isoformat(), tr(category), account, tr(activity), "budget", round(budget)])
 
         for name, (base, growth, cost) in lines.items():
             plan = base * (1 + growth) ** i
             rev = plan * rng.uniform(0.94, 1.06) * (1.12 if period.month == 12 else 1)
             cos = rev * cost * rng.uniform(0.98, 1.03)
-            row("Revenue", f"{name} sales", name, rev, plan * 1.03)
-            row("Cost of sales", f"{name} direct costs", name, cos, plan * 1.03 * cost)
+            row("Revenue", tr("{0} sales", tr(name)), name, rev, plan * 1.03)
+            row("Cost of sales", tr("{0} direct costs", tr(name)), name, cos, plan * 1.03 * cost)
             net += rev - cos
         for account, base in opex.items():
             value = base * (1.006**i) * rng.uniform(0.96, 1.04)
@@ -41,11 +42,11 @@ def sample_ledger_csv() -> bytes:
                 value *= 1.32
             if account == "Professional fees" and i == 16:
                 value *= 3.1
-            row("Operating expenses", account, "", value, base * 1.006**i)
+            row("Operating expenses", tr(account), "", value, base * 1.006**i)
             net -= value
         interest, tax = 820_000, max(0, net * 0.2)
-        row("Financial costs", "Loan interest", "", interest)
-        row("Taxes", "Income tax", "", tax)
+        row("Financial costs", tr("Loan interest"), "", interest)
+        row("Taxes", tr("Income tax"), "", tax)
         cash += (net - interest - tax) * 0.55
-        row("Cash balance", "Bank accounts", "", cash)
-    return out.getvalue().encode()
+        row("Cash balance", tr("Bank accounts"), "", cash)
+    return out.getvalue().encode("utf-8-sig")

@@ -17,15 +17,16 @@ from reportlab.platypus import BaseDocTemplate, CondPageBreak, Frame, KeepTogeth
 from reportlab.platypus.tableofcontents import TableOfContents
 
 from ..config import get_settings
+from ..i18n import Labels, fmt, language, tr
 
 FONTS = Path(__file__).resolve().parent.parent / "assets" / "fonts"
-for _name in ("Plex", "Plex-SemiBold", "Serif", "Serif-SemiBold"):
+for _name in ("Plex", "Plex-SemiBold"):
     pdfmetrics.registerFont(TTFont(_name, str(FONTS / f"{_name}.ttf")))
 pdfmetrics.registerFontFamily("Plex", normal="Plex", bold="Plex-SemiBold", italic="Plex", boldItalic="Plex-SemiBold")
 
-NAVY, INK, MUTED, RULE, BRONZE, WASH = (HexColor(c) for c in ("#14202F", "#1D2733", "#5B6674", "#D9D5CC", "#8F6224", "#F6F4EF"))
-SERIES = [HexColor(c) for c in ("#00887A", "#B07A2E", "#3E5C9A", "#A8485A", "#6B8E3D")]
-KIND = {"fact": "Fact", "calculation": "Calculation", "interpretation": "Interpretation", "projection": "Projection", "gap": "Information gap"}
+BLACK, INK, MUTED, RULE, ACCENT, WASH = (HexColor(c) for c in ("#101418", "#1D2228", "#59626B", "#D8DDE2", "#1B44C8", "#F1F3F5"))
+SERIES = [HexColor(c) for c in ("#1B44C8", "#D06A00", "#00906A", "#7A3FB8", "#9A8A00")]
+KIND = Labels({"fact": "Fact", "calculation": "Calculation", "interpretation": "Interpretation", "projection": "Projection", "gap": "Information gap"})
 W, H = A4
 MARGIN = 22 * mm
 WIDTH = W - 2 * MARGIN
@@ -36,10 +37,10 @@ def _style(name, font="Plex", size=9.5, lead=14, color=INK, **kw):
 
 
 BODY = _style("body", spaceAfter=6)
-H1 = _style("h1", "Serif-SemiBold", 17, 22, NAVY, spaceBefore=16, spaceAfter=8)
-CAPTION = _style("caption", "Plex-SemiBold", 9, 12, NAVY, spaceBefore=8, spaceAfter=4)
+H1 = _style("h1", "Plex-SemiBold", 17, 22, BLACK, spaceBefore=16, spaceAfter=8)
+CAPTION = _style("caption", "Plex-SemiBold", 9, 12, BLACK, spaceBefore=8, spaceAfter=4)
 NOTE = _style("note", size=7.8, lead=11, color=MUTED, spaceBefore=3, spaceAfter=8)
-TAG = _style("tag", "Plex-SemiBold", 7.8, 14, BRONZE)
+TAG = _style("tag", "Plex-SemiBold", 7.8, 14, ACCENT)
 CELL = _style("cell", size=8, lead=10.5)
 CELL_R = _style("cellr", size=8, lead=10.5, alignment=TA_RIGHT)
 HEAD = _style("head", "Plex-SemiBold", 8, 10.5, MUTED)
@@ -47,7 +48,7 @@ HEAD_R = _style("headr", "Plex-SemiBold", 8, 10.5, MUTED, alignment=TA_RIGHT)
 
 
 def _cites(ids) -> str:
-    return f' <font size="7" color="#8F6224">[{", ".join(map(str, ids))}]</font>' if ids else ""
+    return f' <font size="7" color="#1B44C8">[{", ".join(map(str, ids))}]</font>' if ids else ""
 
 
 class _Template(BaseDocTemplate):
@@ -68,10 +69,10 @@ class _Template(BaseDocTemplate):
 
     def _cover(self, c, _):
         c.saveState()
-        c.setFillColor(NAVY)
+        c.setFillColor(BLACK)
         c.rect(0, H - 14 * mm, W, 14 * mm, stroke=0, fill=1)
         c.setFillColor(white)
-        c.setFont("Serif-SemiBold", 13)
+        c.setFont("Plex-SemiBold", 13)
         c.drawString(MARGIN, H - 9.5 * mm, get_settings().product_name)
         c.setFillColor(MUTED)
         c.setFont("Plex", 8)
@@ -90,7 +91,7 @@ class _Template(BaseDocTemplate):
         c.drawString(MARGIN, H - 17 * mm, title if len(title) < 85 else title[:82] + "...")
         c.drawRightString(W - MARGIN, H - 17 * mm, self.doc["period"])
         c.drawString(MARGIN, 11 * mm, self.doc["disclaimer"])
-        c.drawRightString(W - MARGIN, 11 * mm, f"Page {self.page}")
+        c.drawRightString(W - MARGIN, 11 * mm, tr("Page {0}", self.page))
         c.restoreState()
 
 
@@ -103,7 +104,7 @@ def _table(b) -> list:
     weight = [min(38, max(len(str(r[i])) for r in [b["columns"], *b["rows"]])) + 4 for i in range(cols)]
     t = Table(data, colWidths=[WIDTH * w / sum(weight) for w in weight], repeatRows=1)
     t.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, 0), 0.8, NAVY), ("LINEBELOW", (0, 1), (-1, -1), 0.4, RULE),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, 0), 0.8, BLACK), ("LINEBELOW", (0, 1), (-1, -1), 0.4, RULE),
         ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ("LEFTPADDING", (0, 0), (0, -1), 0), ("RIGHTPADDING", (-1, 0), (-1, -1), 0)]))
     return [CondPageBreak(40 * mm), Paragraph(escape(b["title"]) + _cites(b["sources"]), CAPTION), t,
@@ -119,14 +120,14 @@ def nice_ticks(lo: float, hi: float, n: int = 4) -> list[float]:
 
 
 def _num(v: float) -> str:
-    for size, s in ((1e12, "tn"), (1e9, "bn"), (1e6, "m"), (1e4, "k")):
+    for size, s in ((1e9, "\u00a0Md"), (1e6, "\u00a0M"), (1e4, "\u00a0k")) if language() == "fr" else ((1e12, "tn"), (1e9, "bn"), (1e6, "m"), (1e4, "k")):
         if abs(v) >= size:
-            return f"{v / (1e3 if s == 'k' else size):,.4g}{s}"
-    return f"{v:,.4g}"
+            return fmt(v / (1e3 if s[-1] == "k" else size), ",.4g") + s
+    return fmt(v, ",.4g")
 
 
 def _axis_label(x: str) -> str:
-    return x[:4] if len(x) == 10 and x[4] == "-" and x.endswith("12-31") else date.fromisoformat(x).strftime("%b %y") if len(x) == 10 and x[4] == "-" else x
+    return x[:4] if len(x) == 10 and x[4] == "-" and x.endswith("12-31") else fmt(date.fromisoformat(x), "%b %y") if len(x) == 10 and x[4] == "-" else x
 
 
 def _chart(b) -> list:
@@ -166,7 +167,7 @@ def _chart(b) -> list:
     for i, x in enumerate(xs):
         if i % every == 0:
             d.add(String(pos[x], 6, _axis_label(str(x)), fontName="Plex", fontSize=7, fillColor=MUTED, textAnchor="middle"))
-    out = [Paragraph(f"{escape(b['title'])} <font color='#5B6674' name='Plex'>({escape(b['unit'])})</font>{_cites(b['sources'])}", CAPTION)]
+    out = [Paragraph(f"{escape(b['title'])} <font color='#59626B' name='Plex'>({escape(b['unit'])})</font>{_cites(b['sources'])}", CAPTION)]
     if len(series) > 1:
         legend, x = Drawing(WIDTH, 14), left
         for n, s in enumerate(series):
@@ -195,20 +196,20 @@ def render(doc: dict) -> bytes:
     toc.dotsMinLevel = -1
     generated = date.fromisoformat(doc["generated_on"])
     story = [
-        Spacer(1, 42 * mm), Paragraph(escape(doc["subtitle"]), _style("sub", "Plex-SemiBold", 10, 14, BRONZE)), Spacer(1, 4 * mm),
-        Paragraph(escape(doc["title"]), _style("title", "Serif-SemiBold", 28, 34, NAVY)), Spacer(1, 8 * mm),
-        Paragraph(f"Reporting period: {escape(doc['period'])}", BODY), Paragraph(f"Generated on {generated:%d %B %Y}", BODY),
-        NextPageTemplate("body"), PageBreak(), Paragraph("Contents", _style("contents", "Serif-SemiBold", 17, 24, NAVY, spaceAfter=8)), toc, PageBreak(),
+        Spacer(1, 42 * mm), Paragraph(escape(doc["subtitle"]), _style("sub", "Plex-SemiBold", 10, 14, ACCENT)), Spacer(1, 4 * mm),
+        Paragraph(escape(doc["title"]), _style("title", "Plex-SemiBold", 28, 34, BLACK)), Spacer(1, 8 * mm),
+        Paragraph(tr("Reporting period: {0}", escape(doc["period"])), BODY), Paragraph(tr("Generated on {0:%d %B %Y}", generated), BODY),
+        NextPageTemplate("body"), PageBreak(), Paragraph(tr("Contents"), _style("contents", "Plex-SemiBold", 17, 24, BLACK, spaceAfter=8)), toc, PageBreak(),
     ]
     for s in doc["sections"]:
         story += [CondPageBreak(45 * mm), Paragraph(escape(s["title"]), H1)]
         for b in s["blocks"]:
             story += {"text": lambda b: [Paragraph(escape(b["text"]), BODY)], "claims": _claims, "table": _table, "chart": _chart}[b["type"]](b)
     if doc["sources"]:
-        story += [CondPageBreak(45 * mm), Paragraph("Sources and references", H1)]
+        story += [CondPageBreak(45 * mm), Paragraph(tr("Sources and references"), H1)]
         for s in doc["sources"]:
-            quality = {"simulated": " Simulated data.", "private": " Private data.", "web": " Retrieved by web research."}.get(s["quality"], "")
-            link = f'<br/><font size="7.5" color="#5B6674">{escape(s["url"])}</font>' if s["url"] else ""
+            quality = {"simulated": tr(" Simulated data."), "private": tr(" Private data."), "web": tr(" Retrieved by web research.")}.get(s["quality"], "")
+            link = f'<br/><font size="7.5" color="#59626B">{escape(s["url"])}</font>' if s["url"] else ""
             story.append(Paragraph(f"[{s['id']}] {escape(s['publisher'])}. {escape(s['title'])}{', ' + escape(str(s['date'])) if s['date'] else ''}.{quality}{link}", BODY))
     _Template(buf, doc).multiBuild(story)
     return buf.getvalue()

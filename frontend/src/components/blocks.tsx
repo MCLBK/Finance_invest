@@ -4,20 +4,21 @@ import type { Block, ClaimKind, Source } from "@/lib/types";
 import { day } from "@/lib/format";
 import { Chart } from "./charts";
 import { cx, textLink } from "./ui";
+import { tr } from "@/lib/i18n";
 
 const KINDS: Record<ClaimKind, { label: string; help: string; tone: string }> = {
-  fact: { label: "Fact", help: "Reported by the cited source", tone: "text-link" },
-  calculation: { label: "Calculation", help: "Derived from sourced figures", tone: "text-link" },
-  interpretation: { label: "Interpretation", help: "A judgement, not a reported fact", tone: "text-accent" },
-  projection: { label: "Projection", help: "A possible future, not a forecast of record", tone: "text-accent" },
-  gap: { label: "Information gap", help: "Missing or unverified information", tone: "text-warn" },
+  fact: { label: tr("Fact"), help: tr("Reported by the cited source"), tone: "text-link" },
+  calculation: { label: tr("Calculation"), help: tr("Derived from sourced figures"), tone: "text-link" },
+  interpretation: { label: tr("Interpretation"), help: tr("A judgement, not a reported fact"), tone: "text-accent" },
+  projection: { label: tr("Projection"), help: tr("A possible future, not a forecast of record"), tone: "text-accent" },
+  gap: { label: tr("Information gap"), help: tr("Missing or unverified information"), tone: "text-warn" },
 };
 
 function Cites({ ids, prefix }: { ids: number[]; prefix: string }) {
   if (!ids.length) return null;
   return (
     <span className="ml-1 text-xs whitespace-nowrap">
-      {ids.map((i) => <a key={i} href={`#${prefix}-source-${i}`} aria-label={`Source ${i}`} className="mr-0.5 rounded-sm px-1 py-0.5 text-link hover:bg-sunken">{i}</a>)}
+      {ids.map((i) => <a key={i} href={`#${prefix}-source-${i}`} aria-label={tr("Source {0}", i)} className="mr-0.5 rounded-sm px-1 py-0.5 text-link hover:bg-sunken">{i}</a>)}
     </span>
   );
 }
@@ -68,7 +69,7 @@ export function Blocks({ blocks, prefix, narrow }: { blocks: Block[]; prefix: st
   );
 }
 
-const QUALITY: Record<string, string> = { simulated: "Simulated data", private: "Private workspace data", web: "Found by web research", directory: "Listing directory", derived: "Derived from official data" };
+const QUALITY: Record<string, string> = { simulated: tr("Simulated data"), private: tr("Private workspace data"), web: tr("Found by web research"), directory: tr("Listing directory"), derived: tr("Derived from official data") };
 
 export function SourceList({ sources, prefix }: { sources: Source[]; prefix: string }) {
   return (
@@ -78,7 +79,7 @@ export function SourceList({ sources, prefix }: { sources: Source[]; prefix: str
           <span className="text-muted">{s.id}</span>
           <span className="min-w-0">
             <span className="font-medium">{s.publisher}</span>. {/^https?:\/\//.test(s.url) ? <a href={s.url} target="_blank" rel="noopener noreferrer" className={textLink}>{s.title}</a> : s.title}
-            {(s.date || QUALITY[s.quality]) && <span className="block text-muted">{[s.date && (/^\d{4}-\d{2}-\d{2}/.test(s.date) ? `Data to ${day(s.date.slice(0, 10))}` : s.date), QUALITY[s.quality]].filter(Boolean).join(". ")}</span>}
+            {(s.date || QUALITY[s.quality]) && <span className="block text-muted">{[s.date && (/^\d{4}-\d{2}-\d{2}/.test(s.date) ? tr("Data to {0}", day(s.date.slice(0, 10))) : s.date), QUALITY[s.quality]].filter(Boolean).join(". ")}</span>}
           </span>
         </li>
       ))}

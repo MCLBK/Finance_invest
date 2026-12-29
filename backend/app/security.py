@@ -9,6 +9,7 @@ from argon2.exceptions import Argon2Error, InvalidHashError
 from fastapi import HTTPException, Request
 
 from .config import get_settings
+from .i18n import tr
 
 _hasher = PasswordHasher()
 # Verified against when the account does not exist, so timing does not reveal it.
@@ -51,7 +52,7 @@ class RateLimiter:
                 hits.popleft()
             if len(hits) >= limit:
                 wait = int(window - (now - hits[0])) + 1
-                raise HTTPException(429, f"Too many requests. Try again in {wait} seconds.", {"Retry-After": str(wait)})
+                raise HTTPException(429, tr("Too many requests. Try again in {0} seconds.", wait), {"Retry-After": str(wait)})
             hits.append(now)
             if len(self._hits) > 10_000:
                 for k in [k for k, v in self._hits.items() if not v]:

@@ -12,6 +12,8 @@ from . import worker
 from .api import auth, companies, intelligence, portfolios, workspaces
 from .config import get_settings
 from .deps import COOKIE
+from .i18n import COOKIE as LANGUAGE_COOKIE
+from .i18n import set_language, shown, tr
 
 log = logging.getLogger("cadran.request")
 
@@ -51,10 +53,11 @@ for module in (auth, companies, intelligence, portfolios, workspaces):
 @app.middleware("http")
 async def guard(request: Request, call_next):
     started = time.perf_counter()
+    set_language(request.cookies.get(LANGUAGE_COOKIE))
     # Browsers always send Origin on cross-site writes, so a foreign one is refused.
     origin = request.headers.get("origin")
     if request.method not in ("GET", "HEAD", "OPTIONS") and origin and origin not in get_settings().origins and COOKIE in request.cookies:
-        return JSONResponse({"detail": "Request origin is not allowed."}, 403)
+        return JSONResponse({"detail": tr("Request origin is not allowed.")}, 403)
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Cache-Control", "private, no-store")
@@ -66,7 +69,7 @@ async def guard(request: Request, call_next):
 @app.exception_handler(RequestValidationError)
 async def invalid(_: Request, exc: RequestValidationError):
     """One readable sentence plus per-field messages; submitted values are never echoed."""
-    fields = {str(e["loc"][-1]): e["msg"].removeprefix("Value error, ") for e in exc.errors()}
+    fields = {str(e["loc"][-1]): shown(e["msg"].removeprefix("Value error, ")) for e in exc.errors()}
     return JSONResponse({"detail": "; ".join(f"{k}: {v}" for k, v in fields.items()), "fields": fields}, 422)
 
 

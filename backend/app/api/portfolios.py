@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
 
 from ..deps import DB, CurrentUser
+from ..i18n import tr
 from ..models import Portfolio, Position
 from ..services import fx
 from .companies import get_company, last_prices
@@ -36,7 +37,7 @@ class PriceUpdate(BaseModel):
 def _get(db, user, pid: str) -> Portfolio:
     p = db.scalar(select(Portfolio).where(Portfolio.id == pid, Portfolio.user_id == user.id))
     if not p:
-        raise HTTPException(404, "Portfolio not found.")
+        raise HTTPException(404, tr("Portfolio not found."))
     return p
 
 
@@ -68,13 +69,14 @@ def value(db, p: Portfolio) -> dict:
     top = max((r["weight"] or 0 for r in priced), default=0)
     notes = []
     if len(priced) < len(rows):
-        notes.append(f"{len(rows) - len(priced)} positions have no usable price and are excluded from totals. Enter a price to include them.")
+        notes.append(tr("{0} positions have no usable price and are excluded from totals. Enter a price to include them.", len(rows) - len(priced)))
     if converted and day:
-        notes.append(f"Converted at ECB reference rates of {day:%d %b %Y}, for both cost and value. Past currency gains are not shown.")
+        notes.append(tr("Converted at ECB reference rates of {0:%d %b %Y}, for both cost and value. Past currency gains are "
+                        "not shown.", day))
     if any(r["price_basis"] == "simulated" for r in rows):
-        notes.append("Some prices are simulated and belong to fictional companies.")
+        notes.append(tr("Some prices are simulated and belong to fictional companies."))
     if top > 40 and len(priced) > 1:
-        notes.append(f"The largest position is {top:.0f}% of the portfolio, a high concentration.")
+        notes.append(tr("The largest position is {0:.0f}% of the portfolio, a high concentration.", top))
     return {"id": p.id, "name": p.name, "kind": p.kind, "currency": p.currency, "positions": rows, "value": total, "cost": cost,
             "gain": total - cost, "gain_pct": (total / cost - 1) * 100 if cost else None,
             "sectors": [{"name": k, "value": v, "weight": v / total * 100} for k, v in sorted(sectors.items(), key=lambda s: -s[1])] if total else [],
@@ -105,7 +107,7 @@ def add_position(pid: str, body: PositionInput, db: DB, user: CurrentUser):
     p = _get(db, user, pid)
     get_company(db, body.company_id)
     if body.opened_on > date.today():
-        raise HTTPException(422, "The purchase date cannot be in the future.")
+        raise HTTPException(422, tr("The purchase date cannot be in the future."))
     p.positions.append(Position(**body.model_dump()))
     db.commit()
     return value(db, p)
@@ -116,7 +118,7 @@ def set_price(pid: str, position_id: str, body: PriceUpdate, db: DB, user: Curre
     p = _get(db, user, pid)
     x = next((x for x in p.positions if x.id == position_id), None)
     if not x:
-        raise HTTPException(404, "Position not found.")
+        raise HTTPException(404, tr("Position not found."))
     x.manual_price = body.manual_price
     db.commit()
     return value(db, p)

@@ -7,6 +7,7 @@ from sqlalchemy import delete, func, select
 
 from ..config import get_settings
 from ..deps import COOKIE, DB, CurrentSession, CurrentUser
+from ..i18n import tr
 from ..models import Membership, User, UserSession, utcnow
 from ..security import client_ip, hash_password, limiter, new_token, verify_password
 
@@ -58,7 +59,7 @@ def register(body: Register, db: DB, request: Request, response: Response):
     limiter.check(f"register:{client_ip(request)}", 10, 3600)
     email = body.email.lower()
     if db.scalar(select(User.id).where(func.lower(User.email) == email)):
-        raise HTTPException(409, "An account already exists for this email address.")
+        raise HTTPException(409, tr("An account already exists for this email address."))
     user = User(email=email, name=body.name, password_hash=hash_password(body.password), preferences={})
     db.add(user)
     db.flush()
@@ -73,7 +74,7 @@ def login(body: Login, db: DB, request: Request, response: Response):
     limiter.check(f"login:{email}", 8, 900)
     user = db.scalar(select(User).where(User.email == email))
     if not verify_password(body.password, user.password_hash if user else None):
-        raise HTTPException(401, "Email or password is incorrect.")
+        raise HTTPException(401, tr("Email or password is incorrect."))
     _start(db, response, request, user)
     return me_payload(db, user)
 
@@ -97,7 +98,7 @@ def update_me(body: Profile, db: DB, user: CurrentUser):
     if body.preferences is not None:
         allowed = {"countries", "sectors", "topics"}
         if set(body.preferences) - allowed or any(len(v) > 40 for v in body.preferences.values()):
-            raise HTTPException(422, "Unknown preference.")
+            raise HTTPException(422, tr("Unknown preference."))
         user.preferences = {**user.preferences, **body.preferences}
     db.commit()
     return me_payload(db, user)
@@ -108,7 +109,7 @@ def change_password(body: PasswordChange, db: DB, session: CurrentSession):
     limiter.check(f"password:{session.user_id}", 8, 900)
     user = session.user
     if not verify_password(body.current, user.password_hash):
-        raise HTTPException(400, "The current password is incorrect.")
+        raise HTTPException(400, tr("The current password is incorrect."))
     user.password_hash = hash_password(body.new)
     db.execute(delete(UserSession).where(UserSession.user_id == user.id, UserSession.id != session.id))
     db.commit()

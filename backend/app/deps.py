@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .db import get_db
+from .i18n import tr
 from .models import AuditLog, Membership, Organization, User, UserSession, utcnow
 from .security import token_digest
 
@@ -20,7 +21,7 @@ def current_session(db: DB, cadran_session: Annotated[str | None, Cookie()] = No
         s = db.scalar(select(UserSession).where(UserSession.token_hash == token_digest(cadran_session)))
         if s and s.expires_at > utcnow():
             return s
-    raise HTTPException(401, "Sign in to continue.")
+    raise HTTPException(401, tr("Sign in to continue."))
 
 
 CurrentSession = Annotated[UserSession, Depends(current_session)]
@@ -47,9 +48,9 @@ def resolve_org(db: Session, user: User, org_id: str, minimum: str = "viewer") -
     """The single gate to organization data. Unknown and forbidden look the same."""
     m = db.scalar(select(Membership).where(Membership.org_id == org_id, Membership.user_id == user.id))
     if not m:
-        raise HTTPException(404, "Workspace not found.")
+        raise HTTPException(404, tr("Workspace not found."))
     if ROLES[m.role] < ROLES[minimum]:
-        raise HTTPException(403, f"This action requires the {minimum} role.")
+        raise HTTPException(403, tr("This action requires the {0} role.", tr(minimum)))
     return OrgAccess(m.organization, user, m.role)
 
 
